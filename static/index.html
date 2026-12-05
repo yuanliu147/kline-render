@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>缠论 K 线回放</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>缠论 K 线回放</h1>
+      <p>指定标的 · 固定初始区间 · 按交易日逐步推进</p>
+    </div>
+    <div class="header-badges" aria-label="当前图表状态">
+      <span class="badge" id="source-badge">尚未加载</span>
+      <span class="badge" id="adjust-badge">日线</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="control-card" aria-labelledby="dataset-heading">
+      <div class="section-heading">
+        <h2 id="dataset-heading">选择标的与区间</h2>
+        <div id="recent-list" class="recent-list" aria-label="最近使用"></div>
+      </div>
+      <form id="dataset-form">
+        <div class="form-grid">
+          <label>数据源
+            <select id="source" name="source">
+              <option value="duckdb">本地 DuckDB</option>
+              <option value="baostock">Baostock 在线</option>
+            </select>
+          </label>
+          <label class="symbol-field">证券代码
+            <input id="symbol" name="symbol" value="600519.SH" autocomplete="off" spellcheck="false" required>
+          </label>
+          <label>资产类型
+            <select id="asset-type" name="asset_type">
+              <option value="stock">个股</option>
+              <option value="index">指数</option>
+              <option value="etf">ETF</option>
+            </select>
+          </label>
+          <label>复权口径
+            <select id="adjust" name="adjust">
+              <option value="qfq">前复权</option>
+              <option value="hfq">后复权</option>
+              <option value="raw">不复权</option>
+            </select>
+          </label>
+          <label>初始开始日
+            <input id="start" name="start" type="date" required>
+          </label>
+          <label>初始截止日
+            <input id="end" name="end" type="date" required>
+          </label>
+          <label>回放截止日
+            <input id="until" name="until" type="date" required>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="load-button">加载图表</button>
+          </div>
+        </div>
+        <div class="form-secondary">
+          <p id="source-hint" class="source-hint">本地个股日线；指数和 ETF 请使用 Baostock。</p>
+          <label class="checkbox-label"><input id="refresh" type="checkbox"> 忽略缓存，重新获取</label>
+          <details class="advanced-settings">
+            <summary>计算设置</summary>
+            <div class="advanced-grid">
+              <label>指标预热交易日
+                <input id="warmup-bars" type="number" min="60" max="2000" step="10" value="500">
+              </label>
+              <label>笔最小长度
+                <input id="min-bi-len" type="number" min="3" max="20" step="1" value="6">
+              </label>
+            </div>
+          </details>
+        </div>
+      </form>
+      <div id="global-error" class="error-banner" role="alert" hidden></div>
+      <div id="warnings" class="warning-list" aria-live="polite"></div>
+    </section>
+
+    <section class="workspace" aria-label="K 线工作区">
+      <div class="chart-column">
+        <div class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <h2 id="symbol-title">等待加载</h2>
+              <p id="dataset-summary">选择标的和日期后，图表将停在初始截止日。</p>
+            </div>
+            <button id="indicator-dialog-button" class="secondary" type="button" disabled>指标参数</button>
+          </div>
+
+          <div class="chart-toolbar" aria-label="图表显示设置">
+            <fieldset>
+              <legend>主图</legend>
+              <label><input type="checkbox" data-indicator="MA" checked> 均线</label>
+              <label><input type="checkbox" data-indicator="BOLL"> 布林线</label>
+            </fieldset>
+            <fieldset>
+              <legend>副图</legend>
+              <label><input type="checkbox" data-indicator="VOL" checked> 成交量</label>
+              <label><input type="checkbox" data-indicator="MACD" checked> MACD</label>
+              <label><input type="checkbox" data-indicator="KDJ"> KDJ</label>
+              <label><input type="checkbox" data-indicator="RSI"> RSI</label>
+            </fieldset>
+            <fieldset>
+              <legend>缠论</legend>
+              <label><input type="checkbox" data-chan="bis" checked> 笔</label>
+              <label><input type="checkbox" data-chan="zs" checked> 中枢</label>
+              <label><input type="checkbox" data-chan="fx"> 分型</label>
+            </fieldset>
+            <button id="reset-view" class="icon-button text-button" type="button" title="恢复初始视窗" disabled>重置视窗</button>
+          </div>
+
+          <div class="chart-wrap">
+            <div id="chart" aria-label="K 线图"></div>
+            <div id="chart-empty" class="chart-empty">
+              <strong>先加载一只证券</strong>
+              <span>不会批量加载股票；只查询你输入的代码。</span>
+            </div>
+            <div id="chart-loading" class="chart-loading" hidden><span class="spinner"></span><span>正在计算当前时点的缠论结构…</span></div>
+          </div>
+          <p class="gesture-hint">拖动/横向滚动＝平移 · Ctrl/⌘＋滚轮或双指＝缩放 · ←/→＝逐根回放 · Shift 加速</p>
+        </div>
+
+        <div class="replay-card" aria-label="回放控制">
+          <div class="replay-topline">
+            <div>
+              <span class="eyebrow">回放截至</span>
+              <strong id="cursor-date" aria-live="polite">—</strong>
+            </div>
+            <span id="cursor-progress" class="progress-label">0 / 0</span>
+          </div>
+          <input id="replay-slider" type="range" min="1" max="1" value="1" step="1" aria-label="回放日期" disabled>
+          <div class="replay-buttons">
+            <button id="first-button" class="secondary" type="button" disabled>首根</button>
+            <button id="prev-button" class="secondary" type="button" disabled>上一根 <kbd>←</kbd></button>
+            <button id="next-button" class="primary" type="button" disabled>下一根 <kbd>→</kbd></button>
+            <button id="last-button" class="secondary" type="button" disabled>末根</button>
+            <button id="reset-replay" class="secondary" type="button" disabled>回到初始区间</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="readout-card" aria-label="当前读数">
+        <div class="readout-heading">
+          <div>
+            <span class="eyebrow">悬浮读数</span>
+            <h2 id="readout-date">—</h2>
+          </div>
+          <span id="readout-mode" class="mode-label">跟随回放</span>
+        </div>
+
+        <section class="readout-section">
+          <h3>K 线</h3>
+          <dl id="ohlcv-readout" class="metric-grid"><div><dt>状态</dt><dd>等待数据</dd></div></dl>
+        </section>
+        <section class="readout-section">
+          <h3>指标读数</h3>
+          <div id="indicator-readout" class="indicator-readout"><p class="muted">加载后显示与图上一致的指标值。</p></div>
+        </section>
+        <section class="readout-section">
+          <h3>缠论结构 <span class="section-note">按回放截止日</span></h3>
+          <dl id="chan-readout" class="metric-grid"><div><dt>状态</dt><dd>等待数据</dd></div></dl>
+          <p class="structure-legend"><span class="solid-sample"></span>已完成笔 <span class="dashed-sample"></span>进行中/延伸尾笔</p>
+        </section>
+      </aside>
+    </section>
+
+    <p class="disclaimer">本工具仅用于历史数据可视化。复权历史采用当前数据源口径；缠论尾笔可能随后续 K 线修正，不构成交易建议或收益承诺。</p>
+  </main>
+
+  <dialog id="indicator-dialog" aria-labelledby="indicator-dialog-title">
+    <form id="indicator-form" method="dialog">
+      <div class="dialog-heading">
+        <h2 id="indicator-dialog-title">指标参数</h2>
+        <button type="button" id="close-indicator-dialog" class="icon-button" aria-label="关闭">×</button>
+      </div>
+      <p class="muted">仅修改已启用指标；保存后图上数值与右侧读数同步更新。</p>
+      <div class="parameter-grid">
+        <label>均线周期（逗号分隔）
+          <input id="param-ma" value="5,10,20,60" inputmode="numeric">
+        </label>
+        <label>布林线 N / 倍数
+          <span class="parameter-pair"><input id="param-boll-n" type="number" min="2" max="500" value="20"><input id="param-boll-p" type="number" min="0.1" max="10" step="0.1" value="2"></span>
+        </label>
+        <label>MACD 快 / 慢 / 信号
+          <span class="parameter-triple"><input id="param-macd-fast" type="number" min="1" max="500" value="12"><input id="param-macd-slow" type="number" min="2" max="500" value="26"><input id="param-macd-signal" type="number" min="1" max="500" value="9"></span>
+        </label>
+        <label>KDJ N / M1 / M2
+          <span class="parameter-triple"><input id="param-kdj-n" type="number" min="2" max="500" value="9"><input id="param-kdj-m1" type="number" min="1" max="100" value="3"><input id="param-kdj-m2" type="number" min="1" max="100" value="3"></span>
+        </label>
+        <label>RSI 周期
+          <input id="param-rsi-n" type="number" min="2" max="500" value="14">
+        </label>
+      </div>
+      <div id="parameter-error" class="field-error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" id="cancel-indicator" class="secondary">取消</button>
+        <button type="submit" class="primary">保存参数</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/vendor/klinecharts.min.js"></script>
+  <script src="/static/chart.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

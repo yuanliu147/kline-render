@@ -1,0 +1,7 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pandas>=3.0,<4
+duckdb>=1.5,<2
+baostock>=0.9,<1
+czsc==1.0.2
+httpx2>=2.0,<3

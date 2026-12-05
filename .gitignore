@@ -1,0 +1,10 @@
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.DS_Store
+
+node_modules/
+web/dist/
+server/dist/
+parity/out/
