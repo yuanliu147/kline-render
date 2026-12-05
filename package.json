@@ -1,0 +1,22 @@
+{
+  "name": "kline-render",
+  "version": "1.0.0",
+  "private": true,
+  "description": "缠论 K 线回放 —— Node 服务端 + Python 侧车 + React/Antd 前端",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "npm --workspace server run dev",
+    "dev:web": "npm --workspace web run dev",
+    "build": "npm --workspace web run build",
+    "start": "npm --workspace server run start",
+    "test": "npm --workspace server run test && npm --workspace web run test",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck",
+    "parity": "node tools/parity.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

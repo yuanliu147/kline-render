@@ -1,0 +1,201 @@
+/* 布局与图表容器样式。antd 组件的视觉由 theme.ts 的 token 控制。 */
+
+:root {
+  --up: #ff7474;
+  --down: #42c99a;
+  --bg: #0f172a;
+  --panel: #151f33;
+  --border: #2b3a52;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+}
+
+.app-shell {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #a7b4c7;
+}
+
+.chart-card .ant-card-body {
+  padding: 12px;
+}
+
+.chart-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.chart-toolbar {
+  padding: 6px 0 10px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.toolbar-group-label {
+  font-size: 12px;
+  color: #77869c;
+}
+
+/* 传给 klinecharts.init 的元素。
+   touch-action: pan-y 让浏览器接管纵向页面平移，横向拖拽与捏合交给 JS handler；
+   klinecharts 全程不设 touch-action，不设的话浏览器默认行为会抢手势。 */
+.chart-wrap {
+  position: relative;
+  height: clamp(540px, 67vh, 760px);
+  min-height: 480px;
+}
+
+.chart-container {
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
+}
+
+.chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  pointer-events: none;
+}
+
+.gesture-hint {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.replay-card {
+  margin-top: 12px;
+}
+
+.replay-topline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.readout-card {
+  height: 100%;
+}
+
+.readout-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.readout-section {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.readout-section .ant-descriptions {
+  margin-top: 6px;
+}
+
+.indicator-group {
+  margin-top: 8px;
+}
+
+.structure-legend {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #a7b4c7;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.solid-sample,
+.dashed-sample {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  border-top: 2px solid #f5b83d;
+}
+
+.dashed-sample {
+  border-top: 2px dashed #c3d0df;
+}
+
+/* 涨跌着色：红涨绿跌，与 antd 的 success/error 语义相反 */
+.tone-up {
+  color: var(--up);
+}
+
+.tone-down {
+  color: var(--down);
+}
+
+.muted-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #77869c;
+}
+
+.disclaimer {
+  margin-top: 16px;
+  font-size: 12px;
+  color: #77869c;
+}
+
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 11px;
+  font-family: inherit;
+  opacity: 0.75;
+}
+
+@media (max-width: 760px) {
+  .chart-wrap {
+    height: 64vh;
+    min-height: 460px;
+  }
+
+  .app-shell {
+    padding: 12px;
+  }
+}

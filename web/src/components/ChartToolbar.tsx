@@ -1,0 +1,77 @@
+/** 图表显示设置：主图/副图指标开关、缠论图层开关、重置视窗。 */
+
+import { Button, Checkbox, Divider, Space, Tooltip } from "antd";
+import type { ChanKey, ChartConfig, IndicatorName } from "../types.ts";
+import { INDICATOR_NAMES } from "../utils/format.ts";
+
+const MAIN_INDICATORS: IndicatorName[] = ["MA", "BOLL"];
+const SUB_INDICATORS: IndicatorName[] = ["VOL", "MACD", "KDJ", "RSI"];
+const CHAN_KEYS: Array<{ key: ChanKey; label: string }> = [
+  { key: "bis", label: "笔" },
+  { key: "zs", label: "中枢" },
+  { key: "fx", label: "分型" },
+];
+
+export interface ChartToolbarProps {
+  config: ChartConfig;
+  disabled: boolean;
+  onIndicatorChange: (name: IndicatorName, enabled: boolean) => void;
+  onChanChange: (key: ChanKey, enabled: boolean) => void;
+  onResetView: () => void;
+}
+
+export function ChartToolbar({
+  config,
+  disabled,
+  onIndicatorChange,
+  onChanChange,
+  onResetView,
+}: ChartToolbarProps) {
+  return (
+    <div className="chart-toolbar" aria-label="图表显示设置">
+      <Space size={4} wrap>
+        <span className="toolbar-group-label">主图</span>
+        {MAIN_INDICATORS.map((name) => (
+          <Checkbox
+            key={name}
+            checked={config.indicators[name]}
+            disabled={disabled}
+            onChange={(event) => onIndicatorChange(name, event.target.checked)}
+          >
+            {INDICATOR_NAMES[name]}
+          </Checkbox>
+        ))}
+        <Divider type="vertical" />
+        <span className="toolbar-group-label">副图</span>
+        {SUB_INDICATORS.map((name) => (
+          <Checkbox
+            key={name}
+            checked={config.indicators[name]}
+            disabled={disabled}
+            onChange={(event) => onIndicatorChange(name, event.target.checked)}
+          >
+            {INDICATOR_NAMES[name]}
+          </Checkbox>
+        ))}
+        <Divider type="vertical" />
+        <span className="toolbar-group-label">缠论</span>
+        {CHAN_KEYS.map(({ key, label }) => (
+          <Checkbox
+            key={key}
+            checked={config.chan[key]}
+            disabled={disabled}
+            onChange={(event) => onChanChange(key, event.target.checked)}
+          >
+            {label}
+          </Checkbox>
+        ))}
+        <Divider type="vertical" />
+        <Tooltip title="恢复初始视窗">
+          <Button size="small" disabled={disabled} onClick={onResetView}>
+            重置视窗
+          </Button>
+        </Tooltip>
+      </Space>
+    </div>
+  );
+}
