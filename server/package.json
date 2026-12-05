@@ -1,0 +1,25 @@
+{
+  "name": "@kline-render/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "缠论 K 线回放 —— Node 服务端（HTTP 路由 / DuckDB / 股票名称），缠论与 baostock 由 Python 侧车提供",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "1.5.6-r.2",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
