@@ -53,6 +53,19 @@ def load_dataset(
     else:
         raise ProviderError("UNSUPPORTED_SOURCE", f"不支持的数据源：{request.source}")
 
+    return finish_dataset(request, warmup, bars, name)
+
+
+def finish_dataset(
+    request: DataRequest,
+    warmup: list[Bar],
+    bars: list[Bar],
+    name: str | None = None,
+) -> tuple[list[Bar], list[Bar], dict[str, Any]]:
+    """对已取回的预热/窗口 K 线做特征计算、区间校验并生成元数据。
+
+    供 ``load_dataset`` 与 Node 侧车（数据源已由 Node 取回的场景）共用。
+    """
     all_bars = _calculate_features([*warmup, *bars])
     warmup = all_bars[: len(warmup)]
     bars = all_bars[len(warmup) :]
