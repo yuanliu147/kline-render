@@ -1,6 +1,7 @@
 /** 后端 API 客户端 —— 与 `static/app.js::api` 行为一致。 */
 
-import type { DataRequest, Dataset, Snapshot } from "../types.ts";
+import type { DataRequest, Dataset, Snapshot, SymbolEntry } from "../types.ts";
+import { apiErrorMessage, type ErrorEnvelope } from "../utils/apiError.ts";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -12,6 +13,14 @@ export class ApiError extends Error {
   }
 }
 
+async function unwrap<T>(response: Response): Promise<T> {
+  const payload = (await response.json().catch(() => null)) as { error?: ErrorEnvelope } | null;
+  if (!response.ok) {
+    throw new ApiError(apiErrorMessage(response.status, payload?.error), response.status);
+  }
+  return payload as T;
+}
+
 async function api<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -19,12 +28,19 @@ async function api<T>(url: string, body: unknown, signal?: AbortSignal): Promise
     body: JSON.stringify(body),
     signal,
   });
-  const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-  if (!response.ok) {
-    const message = payload?.error?.message;
-    throw new ApiError(message ?? `请求失败（${response.status}）`, response.status);
-  }
-  return payload as T;
+  return unwrap<T>(response);
+}
+
+export interface SymbolSearchResponse {
+  query: string;
+  total: number;
+  items: SymbolEntry[];
+}
+
+/** 按代码或名称关键字搜索证券。 */
+export async function searchSymbols(query: string, signal?: AbortSignal): Promise<SymbolSearchResponse> {
+  const response = await fetch(`/api/symbols?q=${encodeURIComponent(query)}`, { signal });
+  return unwrap<SymbolSearchResponse>(response);
 }
 
 export function createDataset(request: DataRequest, signal?: AbortSignal): Promise<Dataset> {

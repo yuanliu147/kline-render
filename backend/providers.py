@@ -310,12 +310,25 @@ def _baostock_rows_to_bars(rows: Sequence[Sequence[Any]]) -> list[Bar]:
 def _calculate_features(bars: list[Bar]) -> list[Bar]:
     result: list[Bar] = []
     previous_close: float | None = None
+    volumes: list[float] = []
     for bar in bars:
         pct_change = None
         amplitude = None
         if previous_close not in (None, 0):
             pct_change = bar.close / previous_close - 1
             amplitude = (bar.high - bar.low) / previous_close
-        result.append(bar.model_copy(update={"pct_change": pct_change, "amplitude": amplitude}))
+        # 量比按收盘口径：当日成交量 / 前 5 个交易日平均成交量（不含当日）。
+        # 只回看，不依赖后面的 K 线，回放到任意 cursor 都不会有前视。
+        volume_ratio = None
+        if len(volumes) >= 5:
+            average_volume = sum(volumes[-5:]) / 5
+            if average_volume > 0:
+                volume_ratio = bar.volume / average_volume
+        result.append(
+            bar.model_copy(
+                update={"pct_change": pct_change, "amplitude": amplitude, "volume_ratio": volume_ratio}
+            )
+        )
         previous_close = bar.close
+        volumes.append(bar.volume)
     return result

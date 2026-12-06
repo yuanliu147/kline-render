@@ -167,13 +167,28 @@ class SidecarTests(unittest.TestCase):
         first = result["bars"][0]
         self.assertEqual(
             set(first),
-            {"date", "timestamp", "open", "high", "low", "close", "volume", "amount", "pct_change", "amplitude"},
+            {
+                "date",
+                "timestamp",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "pct_change",
+                "amplitude",
+                "volume_ratio",
+            },
         )
         self.assertEqual(first["date"], START.isoformat())
-        # 首根没有前收，特征为 null
+        # 首根没有前收、也没有 5 日量能历史，特征为 null
         self.assertIsNone(first["pct_change"])
         self.assertIsNone(first["amplitude"])
+        self.assertIsNone(first["volume_ratio"])
         self.assertIsNotNone(result["bars"][1]["pct_change"])
+        self.assertIsNone(result["bars"][4]["volume_ratio"])
+        self.assertIsNotNone(result["bars"][5]["volume_ratio"])
 
     def test_build_from_rows_warns_on_short_warmup(self):
         rows = synthetic_rows(10)
@@ -240,6 +255,42 @@ class SidecarTests(unittest.TestCase):
         at30 = json.loads(self.sidecar.result("chan.replay", {"dataset_id": SHARED_ID, "cursor": 30})["json"])
         self.assertIsNone(at30["active_bi"])
         self.assertEqual(len(at30["confirmed_bis"]), 2)
+
+    def test_replay_signals_no_lookahead(self):
+        """买卖点只由 cursor 及之前的 K 线决定，追加未来数据不得改变结果。"""
+        base_id = "4" * 32
+        future_id = "5" * 32
+        rows = synthetic_rows(400)
+        self.sidecar.result(
+            "dataset.buildFromRows",
+            {
+                "dataset_id": base_id,
+                "request": duckdb_request(until=(START + timedelta(days=399)).isoformat()),
+                "warmup_rows": [],
+                "main_rows": rows,
+            },
+        )
+        future = synthetic_rows(30, start=START + timedelta(days=400), extreme=True)
+        self.sidecar.result(
+            "dataset.buildFromRows",
+            {
+                "dataset_id": future_id,
+                "request": duckdb_request(until=(START + timedelta(days=429)).isoformat()),
+                "warmup_rows": [],
+                "main_rows": rows + future,
+            },
+        )
+
+        base = json.loads(self.sidecar.result("chan.replay", {"dataset_id": base_id, "cursor": 300})["json"])
+        extended = json.loads(
+            self.sidecar.result("chan.replay", {"dataset_id": future_id, "cursor": 300})["json"]
+        )
+        self.assertGreater(len(base["signals"]), 0)
+        self.assertEqual(base["signals"], extended["signals"])
+        self.assertLessEqual(
+            max(signal["timestamp"] for signal in base["signals"]),
+            base["bar"]["timestamp"],
+        )
 
     def test_replay_is_deterministic_and_rollback_safe(self):
         initial = self.sidecar.result("chan.replay", {"dataset_id": SHARED_ID, "cursor": 40})["json"]

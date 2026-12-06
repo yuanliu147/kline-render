@@ -62,6 +62,15 @@ export function chartStyles(): DeepPartial<Styles> {
     indicator: {
       lastValueMark: { show: false },
       tooltip: { showRule: TooltipShowRule.None },
+      // klinecharts 指标柱默认是国际惯例「绿涨红跌」，与蜡烛的红涨绿跌相反，
+      // 会让人误读成交量柱和 MACD 柱，这里统一成红涨绿跌
+      bars: [
+        {
+          upColor: "rgba(217, 88, 88, 0.7)",
+          downColor: "rgba(36, 167, 121, 0.7)",
+          noChangeColor: "rgba(148, 163, 184, 0.7)",
+        },
+      ],
     },
   };
 }

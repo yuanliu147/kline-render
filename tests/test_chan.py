@@ -134,8 +134,55 @@ class ChanReplayTests(unittest.TestCase):
         split_result = replay(split, 40)
         self.assertEqual(split_result["date"], full_result["date"])
         self.assertEqual(split_result["bar"], full_result["bar"])
-        for key in ("confirmed_bis", "active_bi", "fractals", "zs"):
+        for key in ("confirmed_bis", "active_bi", "fractals", "zs", "signals"):
             self.assertEqual(split_result[key], full_result[key])
+
+    def test_signals_are_discrete_and_point_in_time(self):
+        """买卖点必须落在真实 K 线上、不晚于当前 cursor，且按时间升序。"""
+        snapshot = replay(self.dataset, 80)
+        signals = snapshot["signals"]
+        self.assertGreater(len(signals), 0)
+        bars_by_timestamp = {bar.timestamp: bar for bar in self.dataset.bars}
+        previous_timestamp = 0
+        for signal in signals:
+            self.assertEqual(
+                set(signal), {"timestamp", "date", "kind", "label", "price", "signal"}
+            )
+            self.assertIn(signal["timestamp"], bars_by_timestamp)
+            self.assertLessEqual(signal["timestamp"], snapshot["bar"]["timestamp"])
+            self.assertGreaterEqual(signal["timestamp"], previous_timestamp)
+            previous_timestamp = signal["timestamp"]
+            bar = bars_by_timestamp[signal["timestamp"]]
+            if signal["kind"] == "buy":
+                self.assertIn("买", signal["label"])
+                self.assertEqual(signal["price"], float(bar.low))
+            else:
+                self.assertIn("卖", signal["label"])
+                self.assertEqual(signal["price"], float(bar.high))
+
+    def test_signals_ignore_future_bars(self):
+        """追加极端未来 K 线后，同一 cursor 的买卖点必须逐字段不变。"""
+        cursor = 60
+        historical = replay(self.dataset, cursor)
+        self.assertGreater(len(historical["signals"]), 0)
+        future = synthetic_bars(
+            30,
+            start=self.dataset.bars[-1].date + timedelta(days=1),
+            extreme=True,
+        )
+        extended = Dataset(
+            id="extended-signals",
+            request=self.dataset.request,
+            warmup=self.dataset.warmup,
+            bars=(*self.dataset.bars, *future),
+            meta=self.dataset.meta,
+        )
+        extended_result = replay(extended, cursor)
+        self.assertEqual(extended_result["signals"], historical["signals"])
+        self.assertLessEqual(
+            max(signal["timestamp"] for signal in extended_result["signals"]),
+            extended_result["bar"]["timestamp"],
+        )
 
     def test_future_extreme_bars_do_not_change_history(self):
         cursor = 40

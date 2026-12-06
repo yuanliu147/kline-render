@@ -18,7 +18,7 @@ import { getConfig, setConfig, useConfig } from "./state/config.ts";
 import { addRecent, useRecent, type RecentItem } from "./state/recent.ts";
 import { darkTheme } from "./theme.ts";
 import type { ChanKey, ChartConfig, IndicatorName, IndicatorParams } from "./types.ts";
-import { applyRecent, couple, defaultValues, toRequest, type FormValues } from "./utils/form.ts";
+import { applyRecent, couple, dateRangeError, defaultValues, toRequest, type FormValues } from "./utils/form.ts";
 import { symbolTitle } from "./utils/format.ts";
 
 export function App() {
@@ -77,6 +77,11 @@ function Workspace() {
       const request = toRequest(next);
       if (!request.symbol) {
         setSubmitError("请输入证券代码。");
+        return;
+      }
+      const rangeError = dateRangeError(next);
+      if (rangeError) {
+        setSubmitError(rangeError);
         return;
       }
       setSubmitError(null);
@@ -204,7 +209,7 @@ function Workspace() {
       </Row>
 
       <Typography.Paragraph className="disclaimer">
-        本工具仅用于历史数据可视化。复权历史采用当前数据源口径；缠论尾笔可能随后续 K 线修正，不构成交易建议或收益承诺。
+        本工具仅用于历史数据可视化。复权历史采用当前数据源口径；缠论尾笔与买卖点信号均按当前回放时点现算，可能随后续 K 线修正，不构成交易建议或收益承诺。
       </Typography.Paragraph>
 
       <IndicatorParamsModal

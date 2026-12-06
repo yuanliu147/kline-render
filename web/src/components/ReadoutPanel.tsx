@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useChart } from "./ChartProvider.tsx";
 import { MetricDescriptions, type MetricItem } from "./MetricDescriptions.tsx";
 import type { ChartConfig, Dataset, Snapshot } from "../types.ts";
+import { maColor } from "../chart/palette.ts";
 import {
   INDICATOR_NAMES,
   directionName,
@@ -17,6 +18,7 @@ import {
   formatAmount,
   formatPercent,
   formatPrice,
+  formatRatio,
   formatTimestamp,
   indicatorValueName,
 } from "../utils/format.ts";
@@ -36,11 +38,12 @@ export function ReadoutPanel({ dataset, snapshot, config, minBiLen, revision }: 
 
   useEffect(() => subscribeHover(setHoverIndex), [subscribeHover]);
 
-  // 读数直接向图表要（指标值由 klinecharts 现算），依赖变化时重读
+  // 读数直接向图表要（指标值由 klinecharts 现算），依赖变化时重读。
+  // snapshot 随回放 cursor 更新，缺了它十字光标不在图上时读数会停在旧日期。
   const readout = useMemo(
     () => view?.getReadout(hoverIndex) ?? null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- revision 是图表状态变化的显式信号
-    [view, hoverIndex, dataset, config, revision],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- snapshot/revision 是图表状态变化的显式信号
+    [view, hoverIndex, dataset, config, snapshot, revision],
   );
 
   const ohlcvItems: MetricItem[] = useMemo(() => {
@@ -59,6 +62,7 @@ export function ReadoutPanel({ dataset, snapshot, config, minBiLen, revision }: 
       { label: "振幅", value: formatPercent(bar.amplitude) },
       { label: "成交量", value: formatAmount(bar.volume) },
       { label: "成交额", value: formatAmount(bar.amount) },
+      { label: "量比", value: formatRatio(bar.volume_ratio) },
     ];
   }, [readout]);
 
@@ -116,10 +120,15 @@ export function ReadoutPanel({ dataset, snapshot, config, minBiLen, revision }: 
                 <Typography.Text strong>{heading}</Typography.Text>
                 {entries.length ? (
                   <MetricDescriptions
-                    items={entries.map(([key, value]) => ({
-                      label: indicatorValueName(indicator, key),
-                      value: formatPrice(value),
-                    }))}
+                    items={entries.map(([key, value]) => {
+                      // MA 的每个周期与图上线条同色，方便对照
+                      const ma = indicator.name === "MA" ? /^ma(\d+)$/.exec(key) : null;
+                      return {
+                        label: indicatorValueName(indicator, key),
+                        value: formatPrice(value),
+                        swatch: ma ? maColor(Number(ma[1]) - 1) : undefined,
+                      };
+                    })}
                   />
                 ) : (
                   <Typography.Text type="secondary">当前周期历史不足</Typography.Text>
@@ -132,7 +141,7 @@ export function ReadoutPanel({ dataset, snapshot, config, minBiLen, revision }: 
 
       <section className="readout-section">
         <Typography.Title level={5}>
-          缠论结构 <Typography.Text type="secondary">按回放截止日</Typography.Text>
+          缠论结构 <Typography.Text type="secondary">按当前时点</Typography.Text>
         </Typography.Title>
         <MetricDescriptions items={chanItems} />
         <Space size={12} className="structure-legend">

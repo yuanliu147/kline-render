@@ -12,11 +12,13 @@ import {
   dispose as disposeChart,
   init as initChart,
   type Chart,
+  type IndicatorCreate,
   type KLineData,
   type OverlayCreate,
 } from "klinecharts";
 import { bindGestures } from "./gestures.ts";
 import { registerChanOverlays } from "./overlays.ts";
+import { maColor } from "./palette.ts";
 import { settle } from "./settle.ts";
 import { MAIN_PANE, SUB_PANES, chartStyles } from "./styles.ts";
 import type { ChartConfig, Dataset, IndicatorName, IndicatorReadout, Readout, Snapshot } from "../types.ts";
@@ -223,11 +225,25 @@ export class ChartView {
     const pending: Array<Promise<void>> = [];
     const create = (name: IndicatorName, isStack: boolean, paneId: string) => {
       const dataLength = this.#chart.getDataList().length;
+      const calcParams = this.#calcParams(name);
+      const value: IndicatorCreate = { name, calcParams };
+      // 均线按周期顺序上色，与 ChartToolbar 的图例、读数面板的圆点共用同一调色板
+      if (name === "MA") {
+        value.styles = {
+          lines: calcParams.map((_, index) => ({
+            color: maColor(index),
+            size: 1,
+            style: LineType.Solid,
+            dashedValue: [2, 2],
+            smooth: false,
+          })),
+        };
+      }
       pending.push(
         settle(
           (done) =>
             this.#chart.createIndicator(
-              { name, calcParams: this.#calcParams(name) },
+              value,
               isStack,
               name === "MA" || name === "BOLL" ? { id: paneId } : { id: paneId, height: 122, minHeight: 90, dragEnabled: true },
               done,
@@ -307,6 +323,19 @@ export class ChartView {
           lock: true,
           points: [{ timestamp: fx.timestamp, value: fx.value }],
           extendData: { mark: fx.mark },
+        });
+      }
+    }
+    if (visibility.signals) {
+      for (const signal of snapshot.signals ?? []) {
+        overlays.push({
+          // id 唯一且可预测：浏览器调试时能按 id 断言某事件是否存在
+          id: `bs-${signal.kind}-${signal.timestamp}-${signal.signal}`,
+          name: "chanSignal",
+          groupId: GROUP_ID,
+          lock: true,
+          points: [{ timestamp: signal.timestamp, value: signal.price }],
+          extendData: { kind: signal.kind, label: signal.label },
         });
       }
     }

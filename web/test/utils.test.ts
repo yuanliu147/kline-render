@@ -5,13 +5,16 @@ import {
   formatAmount,
   formatPercent,
   formatPrice,
+  formatRatio,
   formatTimestamp,
   indicatorValueName,
   symbolTitle,
 } from "../src/utils/format.ts";
 import { requiredWarmupBars } from "../src/utils/warmup.ts";
 import { parseIndicatorParams } from "../src/utils/indicatorParams.ts";
-import { applyRecent, couple, defaultValues, toRequest } from "../src/utils/form.ts";
+import { applyRecent, couple, dateRangeError, defaultValues, symbolPick, toRequest } from "../src/utils/form.ts";
+import { apiErrorMessage } from "../src/utils/apiError.ts";
+import { MA_PALETTE, maColor } from "../src/chart/palette.ts";
 import { DEFAULT_CONFIG } from "../src/state/config.ts";
 
 describe("format", () => {
@@ -32,6 +35,13 @@ describe("format", () => {
     expect(formatAmount(3623000000)).toBe("36.23 亿");
     expect(formatAmount(999)).toBe("999");
     expect(formatAmount(undefined)).toBe("—");
+  });
+
+  it("量比格式化为两位小数", () => {
+    expect(formatRatio(1.2345)).toBe("1.23");
+    expect(formatRatio(0.5)).toBe("0.50");
+    expect(formatRatio(null)).toBe("—");
+    expect(formatRatio(Number.NaN)).toBe("—");
   });
 
   it("时间戳按上海时区格式化", () => {
@@ -181,8 +191,104 @@ describe("表单联动", () => {
     expect(next.asset_type).toBe("stock");
   });
 
+  it("搜索命中个股：保持 DuckDB 与复权口径", () => {
+    const previous = defaultValues();
+    const next = couple(previous, symbolPick(previous, { symbol: "000001.SZ", asset_type: "stock" }));
+    expect(next.source).toBe("duckdb");
+    expect(next.asset_type).toBe("stock");
+    expect(next.adjust).toBe("qfq");
+    expect(next.symbol).toBe("000001.SZ");
+  });
+
+  it("搜索命中 ETF / 指数：DuckDB 下自动切到 Baostock 并套用复权规则", () => {
+    const previous = defaultValues();
+    const etf = couple(previous, symbolPick(previous, { symbol: "510050.SH", asset_type: "etf" }));
+    expect(etf.source).toBe("baostock");
+    expect(etf.asset_type).toBe("etf");
+    expect(etf.adjust).toBe("hfq");
+
+    const index = couple(previous, symbolPick(previous, { symbol: "399001.SZ", asset_type: "index" }));
+    expect(index.source).toBe("baostock");
+    expect(index.asset_type).toBe("index");
+    expect(index.adjust).toBe("raw");
+  });
+
+  it("已在 Baostock 时命中 ETF 不改数据源", () => {
+    const previous = { ...defaultValues(), source: "baostock" as const };
+    expect(symbolPick(previous, { symbol: "510050.SH", asset_type: "etf" }).source).toBeUndefined();
+  });
+
   it("toRequest 去掉代码首尾空白", () => {
     const values = { ...defaultValues(), symbol: "  600519.SH  " };
     expect(toRequest(values).symbol).toBe("600519.SH");
+  });
+});
+
+describe("日期顺序", () => {
+  it("合法区间返回 null", () => {
+    expect(dateRangeError({ start: "2020-01-01", end: "2025-12-05", until: "2026-12-05" })).toBeNull();
+    expect(dateRangeError({ start: "2025-12-05", end: "2025-12-05", until: "2025-12-05" })).toBeNull();
+  });
+
+  it("开始晚于截止时点名两个日期", () => {
+    expect(dateRangeError({ start: "2023-12-05", end: "2020-01-01", until: "2026-12-05" })).toBe(
+      "初始开始日（2023-12-05）不能晚于初始截止日（2020-01-01）。",
+    );
+  });
+
+  it("截止晚于数据截止日时点名两个日期", () => {
+    expect(dateRangeError({ start: "2020-01-01", end: "2025-12-05", until: "2020-01-01" })).toBe(
+      "初始截止日（2025-12-05）不能晚于数据截止日（2020-01-01），可在「计算设置」里调整。",
+    );
+  });
+});
+
+describe("均线配色", () => {
+  it("按周期顺序取色，前四条互不相同", () => {
+    expect(maColor(0)).toBe(MA_PALETTE[0]);
+    expect(maColor(3)).toBe(MA_PALETTE[3]);
+    expect(new Set([0, 1, 2, 3].map(maColor)).size).toBe(4);
+  });
+
+  it("超出色板长度后循环，负数也安全", () => {
+    expect(maColor(MA_PALETTE.length)).toBe(MA_PALETTE[0]);
+    expect(maColor(MA_PALETTE.length + 1)).toBe(MA_PALETTE[1]);
+    expect(maColor(-1)).toBe(MA_PALETTE[MA_PALETTE.length - 1]);
+  });
+});
+
+describe("错误提示", () => {
+  it("invalid_request 拼出具体原因而不是只给笼统提示", () => {
+    const message = apiErrorMessage(422, {
+      code: "invalid_request",
+      message: "请求参数不完整或格式错误，请检查输入。",
+      details: [{ loc: ["body"], msg: "Value error, 日期范围必须满足 start <= end <= until" }],
+    });
+    expect(message).toBe(
+      "请求参数不完整或格式错误，请检查输入。（日期顺序必须满足：初始开始日 ≤ 初始截止日 ≤ 数据截止日）",
+    );
+  });
+
+  it("模型级中文错误带上字段名并保留原文", () => {
+    const message = apiErrorMessage(422, {
+      code: "invalid_request",
+      message: "请求参数不完整或格式错误，请检查输入。",
+      details: [{ loc: ["body"], msg: "Value error, 无法判断指数交易所，请明确使用 SH 或 SZ 后缀" }],
+    });
+    expect(message).toContain("无法判断指数交易所，请明确使用 SH 或 SZ 后缀");
+  });
+
+  it("字段级错误标出字段", () => {
+    const message = apiErrorMessage(422, {
+      code: "invalid_request",
+      message: "请求参数不完整或格式错误，请检查输入。",
+      details: [{ loc: ["body", "warmup_bars"], msg: "Input should be less than or equal to 5000" }],
+    });
+    expect(message).toContain("指标预热交易日：Input should be less than or equal to 5000");
+  });
+
+  it("非信封错误回退状态码", () => {
+    expect(apiErrorMessage(410, null)).toBe("请求失败（410）");
+    expect(apiErrorMessage(404, {})).toBe("请求失败（404）");
   });
 });

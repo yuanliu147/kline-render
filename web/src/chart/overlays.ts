@@ -44,6 +44,55 @@ export function registerChanOverlays(): void {
     },
   };
 
+  // 买卖点：B/S + 类型序号（B1=一买，S2=二卖…），买红卖绿，与蜡烛同色系
+  const SIGNAL_BADGES: Record<string, string> = {
+    一买: "B1",
+    二买: "B2",
+    三买: "B3",
+    一卖: "S1",
+    二卖: "S2",
+    三卖: "S3",
+  };
+
+  const chanSignal: OverlayTemplate = {
+    name: "chanSignal",
+    totalStep: 2,
+    lock: true,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures({ coordinates, overlay }) {
+      if (!coordinates.length) return [];
+      const data = overlay.extendData as { kind?: "buy" | "sell"; label?: string } | undefined;
+      const isBuy = data?.kind === "buy";
+      const text = SIGNAL_BADGES[data?.label ?? ""] ?? (isBuy ? "B" : "S");
+      return [
+        {
+          type: "text",
+          attrs: {
+            x: coordinates[0]!.x,
+            y: coordinates[0]!.y + (isBuy ? 10 : -10),
+            text,
+            align: "center",
+            baseline: isBuy ? "top" : "bottom",
+          },
+          styles: {
+            color: isBuy ? "#ff8a80" : "#5fd3a5",
+            size: 10,
+            weight: "600",
+            backgroundColor: "rgba(15, 23, 42, 0.78)",
+            paddingLeft: 3,
+            paddingRight: 3,
+            paddingTop: 1,
+            paddingBottom: 1,
+            borderRadius: 3,
+          },
+          ignoreEvent: true,
+        },
+      ];
+    },
+  };
+
   const chanFractal: OverlayTemplate = {
     name: "chanFractal",
     totalStep: 2,
@@ -77,4 +126,5 @@ export function registerChanOverlays(): void {
 
   registerOverlay(chanZs);
   registerOverlay(chanFractal);
+  registerOverlay(chanSignal);
 }

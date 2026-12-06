@@ -37,6 +37,70 @@ describe("股票名称", { skip: available ? false : `名称库不存在：${con
   });
 });
 
+describe("证券搜索", { skip: available ? false : `名称库不存在：${config.namesDbPath}` }, () => {
+  const searched = createNamesClient(config.namesDbPath, () => {});
+
+  it("按名称命中，精确名称优先", () => {
+    const result = searched.search("茅台");
+    assert.equal(result.total, 1);
+    assert.deepEqual(result.items[0], {
+      symbol: "600519.SH",
+      code: "600519",
+      name: "贵州茅台",
+      asset_type: "stock",
+      status: "listed",
+    });
+  });
+
+  it("代码的四种写法都命中同一条", () => {
+    for (const query of ["600519", "600519.SH", "sh.600519", "SH600519"]) {
+      assert.equal(searched.search(query).items[0]?.symbol, "600519.SH", query);
+    }
+  });
+
+  it("指数与 ETF 也带资产类型", () => {
+    const index = searched.search("399001").items[0];
+    assert.equal(index?.symbol, "399001.SZ");
+    assert.equal(index?.asset_type, "index");
+    assert.equal(index?.name, "深证成份指数(价格)");
+
+    const etf = searched.search("510050").items[0];
+    assert.equal(etf?.symbol, "510050.SH");
+    assert.equal(etf?.asset_type, "etf");
+  });
+
+  it("退市标的仍可搜索但标记为 delisted，且排在在市之后", () => {
+    const hit = searched.search("600001").items[0];
+    assert.equal(hit?.name, "邯郸钢铁");
+    assert.equal(hit?.status, "delisted");
+
+    // 60000x 共 10 条：6 条在市 + 4 条退市，默认 limit 20 能全部拿到
+    const prefix = searched.search("60000");
+    const firstDelisted = prefix.items.findIndex((item) => item.status === "delisted");
+    assert.ok(firstDelisted > 0, "在市标的应排在退市标的前面");
+    assert.ok(
+      prefix.items.slice(firstDelisted).every((item) => item.status === "delisted"),
+      "退市标的不应夹在在市标的中间",
+    );
+  });
+
+  it("可转债等不支持的类型不进搜索", () => {
+    assert.equal(searched.search("100001").total, 0);
+  });
+
+  it("limit 截断条目但 total 反映全部命中，且钳制在 1–50", () => {
+    const result = searched.search("银行", 5);
+    assert.ok(result.total > 5);
+    assert.equal(result.items.length, 5);
+    assert.equal(searched.search("银行", 999).items.length, 50);
+    assert.equal(searched.search("银行", 0).items.length, 1);
+  });
+
+  it("空关键字返回空结果", () => {
+    assert.deepEqual(searched.search("   "), { total: 0, items: [] });
+  });
+});
+
 describe("名称库不可用时降级", () => {
   it("返回 null 且只告警一次，不抛异常", () => {
     const warnings: string[] = [];

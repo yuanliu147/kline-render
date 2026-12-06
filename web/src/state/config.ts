@@ -12,7 +12,7 @@ const STORAGE_KEY = "kline-render-config";
 
 export const DEFAULT_CONFIG: ChartConfig = {
   indicators: { MA: true, BOLL: false, VOL: true, MACD: true, KDJ: false, RSI: false },
-  chan: { bis: true, zs: true, fx: false },
+  chan: { bis: true, zs: true, fx: false, signals: true },
   params: {
     MA: { periods: [5, 10, 20, 60] },
     BOLL: { n: 20, p: 2 },

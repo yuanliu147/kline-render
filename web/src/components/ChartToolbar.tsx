@@ -1,6 +1,7 @@
 /** 图表显示设置：主图/副图指标开关、缠论图层开关、重置视窗。 */
 
 import { Button, Checkbox, Divider, Space, Tooltip } from "antd";
+import { maColor } from "../chart/palette.ts";
 import type { ChanKey, ChartConfig, IndicatorName } from "../types.ts";
 import { INDICATOR_NAMES } from "../utils/format.ts";
 
@@ -10,6 +11,7 @@ const CHAN_KEYS: Array<{ key: ChanKey; label: string }> = [
   { key: "bis", label: "笔" },
   { key: "zs", label: "中枢" },
   { key: "fx", label: "分型" },
+  { key: "signals", label: "买卖点" },
 ];
 
 export interface ChartToolbarProps {
@@ -72,6 +74,16 @@ export function ChartToolbar({
           </Button>
         </Tooltip>
       </Space>
+      {config.indicators.MA && config.params.MA.periods.length > 0 ? (
+        <div className="ma-legend" aria-label="均线图例">
+          {config.params.MA.periods.map((period, index) => (
+            <span key={`${period}-${index}`} className="ma-legend-item">
+              <i className="legend-swatch" style={{ backgroundColor: maColor(index) }} />
+              MA{period}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

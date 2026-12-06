@@ -120,12 +120,16 @@ describe("POST /api/datasets", () => {
       "pct_change",
       "timestamp",
       "volume",
+      "volume_ratio",
     ]);
     assert.equal(bar.timestamp, Date.parse(`${bar.date}T00:00:00+08:00`));
-    // 无预热时首根没有前收
+    // 无预热时首根没有前收，也没有 5 日量能历史
     assert.equal(bar.pct_change, null);
     assert.equal(bar.amplitude, null);
+    assert.equal(bar.volume_ratio, null);
     assert.equal(typeof body.bars[1].pct_change, "number");
+    assert.equal(body.bars[4].volume_ratio, null);
+    assert.equal(typeof body.bars[5].volume_ratio, "number");
   });
 
   it("注入股票名称", async () => {
@@ -223,6 +227,7 @@ describe("POST /api/replay", () => {
       "cursor",
       "date",
       "fractals",
+      "signals",
       "zs",
     ]);
     assert.equal(snapshot.cursor, dataset.max_cursor);
@@ -253,6 +258,21 @@ describe("POST /api/replay", () => {
       assert.ok(zs.sdt <= zs.edt);
       assert.equal(zs.start_timestamp, zs.sdt);
       assert.equal(zs.end_timestamp, zs.edt);
+    }
+    assert.ok(Array.isArray(snapshot.signals));
+    for (const signal of snapshot.signals) {
+      assert.deepEqual(Object.keys(signal).sort(), [
+        "date",
+        "kind",
+        "label",
+        "price",
+        "signal",
+        "timestamp",
+      ]);
+      assert.ok(["buy", "sell"].includes(signal.kind));
+      assert.ok(signal.timestamp <= snapshot.bar.timestamp);
+      assert.ok(Number.isFinite(signal.price));
+      assert.ok(signal.label.includes(signal.kind === "buy" ? "买" : "卖"));
     }
   });
 
@@ -324,6 +344,40 @@ describe("POST /api/replay", () => {
   });
 });
 
+describe("GET /api/symbols", () => {
+  it("按名称命中并返回裸 application/json", async () => {
+    const response = await app.inject({ method: "GET", url: `/api/symbols?q=${encodeURIComponent("茅台")}` });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-type"], "application/json");
+    const body = response.json();
+    assert.equal(body.query, "茅台");
+    assert.equal(body.total, 1);
+    assert.deepEqual(body.items[0], {
+      symbol: "600519.SH",
+      code: "600519",
+      name: "贵州茅台",
+      asset_type: "stock",
+      status: "listed",
+    });
+  });
+
+  it("按代码前缀命中，limit 截断但 total 不截断", async () => {
+    const response = await app.inject({ method: "GET", url: "/api/symbols?q=6005&limit=3" });
+    const body = response.json();
+    assert.equal(body.items.length, 3);
+    assert.ok(body.total >= 3);
+    assert.ok(body.items.every((item: { code: string }) => item.code.startsWith("6005")));
+  });
+
+  it("空关键字与非法 limit 都安全返回", async () => {
+    const empty = (await app.inject({ method: "GET", url: "/api/symbols" })).json();
+    assert.deepEqual(empty, { query: "", total: 0, items: [] });
+
+    const fallback = (await app.inject({ method: "GET", url: "/api/symbols?q=银行&limit=abc" })).json();
+    assert.equal(fallback.items.length, 20);
+  });
+});
+
 describe("路由层", () => {
   it("GET / 返回旧前端页面", async () => {
     const response = await app.inject({ method: "GET", url: "/" });
@@ -354,6 +408,7 @@ describe("路由层", () => {
       ["GET", "/api/datasets"],
       ["GET", "/api/replay"],
       ["PUT", "/api/replay"],
+      ["POST", "/api/symbols"],
       ["POST", "/"],
     ];
     for (const [method, url] of cases) {

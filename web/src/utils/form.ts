@@ -8,7 +8,7 @@
  * - 切到 ETF / 个股时把复权口径重置为后复权 / 前复权（只在资产类型真的变了时）
  */
 
-import type { Adjust, AssetType, DataRequest, Source } from "../types.ts";
+import type { Adjust, AssetType, DataRequest, Source, SymbolEntry } from "../types.ts";
 
 export interface FormValues {
   source: Source;
@@ -30,7 +30,7 @@ function toInputDate(value: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-/** 默认区间：初始截止日 = 一年前，初始开始日 = 再往前两年，回放截止日 = 今天。 */
+/** 默认区间：初始截止日 = 一年前，初始开始日 = 再往前两年，数据截止日 = 今天。 */
 export function defaultValues(): FormValues {
   const today = new Date();
   const end = new Date(today);
@@ -72,6 +72,36 @@ export function couple(previous: FormValues, patch: Partial<FormValues>): FormVa
 /** 回填最近使用的标的：先切数据源（可能锁定资产类型），再套用资产类型与代码。 */
 export function applyRecent(previous: FormValues, item: { source: Source; asset_type: AssetType; symbol: string }): FormValues {
   return couple(couple(previous, { source: item.source }), { asset_type: item.asset_type, symbol: item.symbol });
+}
+
+/**
+ * 从搜索命中回填代码与资产类型。
+ * 指数 / ETF 没有本地 DuckDB 数据，若当前是 DuckDB 数据源则顺手切到 Baostock，
+ * 避免提交后才报 UNSUPPORTED_ASSET。
+ */
+export function symbolPick(
+  values: FormValues,
+  hit: Pick<SymbolEntry, "symbol" | "asset_type">,
+): Partial<FormValues> {
+  const patch: Partial<FormValues> = { symbol: hit.symbol, asset_type: hit.asset_type };
+  if (values.source === "duckdb" && hit.asset_type !== "stock") {
+    patch.source = "baostock";
+  }
+  return patch;
+}
+
+/**
+ * 提交前的日期顺序检查（start ≤ end ≤ until）。
+ * 旧服务会对乱序日期返回笼统的 422，这里提前点名是哪两个日期冲突。
+ */
+export function dateRangeError(values: Pick<FormValues, "start" | "end" | "until">): string | null {
+  if (values.start > values.end) {
+    return `初始开始日（${values.start}）不能晚于初始截止日（${values.end}）。`;
+  }
+  if (values.end > values.until) {
+    return `初始截止日（${values.end}）不能晚于数据截止日（${values.until}），可在「计算设置」里调整。`;
+  }
+  return null;
 }
 
 export function toRequest(values: FormValues): DataRequest {

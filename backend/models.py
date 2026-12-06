@@ -95,6 +95,8 @@ class Bar(BaseModel):
     amount: float
     pct_change: float | None = None
     amplitude: float | None = None
+    # 量比（收盘口径）：当日成交量 / 前 5 个交易日平均成交量；历史不足 5 根时为 null
+    volume_ratio: float | None = None
 
     @model_validator(mode="after")
     def set_timestamp(self) -> "Bar":

@@ -194,6 +194,26 @@ class DuckDBTests(unittest.TestCase):
                 self.assertEqual(meta["warmup_actual"], 2)
                 self.assertEqual(meta["warnings"], [])
 
+    def test_volume_ratio_uses_previous_five_volumes(self):
+        volumes = [100, 100, 100, 100, 100, 400, 50]
+        rows = [
+            (D0 + timedelta(days=i), 10, 11, 9, 10, volume, 1000)
+            for i, volume in enumerate(volumes)
+        ]
+        request = make_request(
+            source="duckdb",
+            start=D0,
+            end=D0 + timedelta(days=3),
+            until=D0 + timedelta(days=6),
+            warmup_bars=0,
+        )
+        _, bars, _ = load_dataset(request, duckdb_module=FakeDuckDB([], rows))
+        # 前 5 根没有足够历史，量比为 null
+        self.assertEqual([bar.volume_ratio for bar in bars[:5]], [None] * 5)
+        # 400 / mean(100×5) = 4；50 / mean(100×4 + 400) = 50/160 = 0.3125
+        self.assertAlmostEqual(bars[5].volume_ratio, 4.0)
+        self.assertAlmostEqual(bars[6].volume_ratio, 0.3125)
+
     def test_rejects_non_stock_and_warns_about_short_warmup(self):
         with self.assertRaisesRegex(ProviderError, "仅支持股票") as caught:
             load_dataset(make_request(source="duckdb", symbol="000001", asset_type="index"), duckdb_module=FakeDuckDB([], []))

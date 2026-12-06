@@ -12,13 +12,27 @@ export interface MetricItem {
   value: ReactNode;
   /** 着色方向：up 用红、down 用绿（中国市场惯例，与 antd 的 success/error 相反）。 */
   tone?: "up" | "down";
+  /** 指标线颜色，在标签前渲染成小圆点，与图上线条对应。 */
+  swatch?: string;
 }
 
 export function MetricDescriptions({ items, columns = 2 }: { items: MetricItem[]; columns?: number }) {
   return (
     <Descriptions size="small" column={columns} colon={false} styles={{ label: { width: 92, whiteSpace: "nowrap" } }}>
       {items.map((item) => (
-        <Descriptions.Item key={item.label} label={item.label}>
+        <Descriptions.Item
+          key={item.label}
+          label={
+            item.swatch ? (
+              <span className="metric-label">
+                <i className="legend-swatch" style={{ backgroundColor: item.swatch }} />
+                {item.label}
+              </span>
+            ) : (
+              item.label
+            )
+          }
+        >
           <span className={item.tone ? `tone-${item.tone}` : undefined}>{item.value}</span>
         </Descriptions.Item>
       ))}

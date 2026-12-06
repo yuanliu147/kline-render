@@ -32,7 +32,7 @@ describe("配置持久化", () => {
     expect(config.getConfig()).toEqual(config.DEFAULT_CONFIG);
     expect(config.getConfig().indicators.MA).toBe(true);
     expect(config.getConfig().indicators.BOLL).toBe(false);
-    expect(config.getConfig().chan).toEqual({ bis: true, zs: true, fx: false });
+    expect(config.getConfig().chan).toEqual({ bis: true, zs: true, fx: false, signals: true });
   });
 
   it("存档缺字段时用默认值补齐", async () => {

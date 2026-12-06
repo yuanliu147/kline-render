@@ -185,6 +185,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return sendJson(reply, 200, result.json);
   });
 
+  // ── GET /api/symbols（代码/名称搜索）──────────────────────────────────
+  app.get("/api/symbols", async (request, reply) => {
+    const query = request.query as Record<string, unknown>;
+    const rawQuery = typeof query.q === "string" ? query.q : "";
+    const rawLimit = typeof query.limit === "string" ? Number.parseInt(query.limit, 10) : Number.NaN;
+    const limit = Number.isFinite(rawLimit) ? rawLimit : undefined;
+    const result = names.search(rawQuery, limit);
+    return sendJson(reply, 200, { query: rawQuery.trim(), total: result.total, items: result.items });
+  });
+
   // ── GET /api/health（可选）───────────────────────────────────────────
   if (config.enableHealth) {
     app.get("/api/health", async (_request, reply) => {

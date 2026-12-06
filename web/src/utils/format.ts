@@ -53,6 +53,11 @@ export function formatAmount(value: unknown): string {
   return value.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
 }
 
+/** 量比等无量纲比值：保留两位小数，缺失时显示 —。 */
+export function formatRatio(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : "—";
+}
+
 export function formatTimestamp(timestamp: number | null | undefined): string {
   if (!timestamp) return "—";
   return new Intl.DateTimeFormat("zh-CN", {

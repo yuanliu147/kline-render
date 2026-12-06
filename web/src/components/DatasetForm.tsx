@@ -1,11 +1,12 @@
 /** 标的与区间表单。完全受控，联动规则在 `utils/form.ts`。 */
 
-import { Alert, Button, Card, Checkbox, Collapse, Col, DatePicker, Input, InputNumber, Row, Select, Space, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Collapse, Col, DatePicker, InputNumber, Row, Select, Space, Typography } from "antd";
 import dayjs from "dayjs";
 import type { RecentItem } from "../state/recent.ts";
 import type { Adjust, AssetType, Source } from "../types.ts";
-import { SOURCE_HINTS, type FormValues } from "../utils/form.ts";
+import { SOURCE_HINTS, symbolPick, type FormValues } from "../utils/form.ts";
 import { RecentSymbols } from "./RecentSymbols.tsx";
+import { SymbolSearch } from "./SymbolSearch.tsx";
 
 const SOURCE_OPTIONS: Array<{ value: Source; label: string }> = [
   { value: "duckdb", label: "本地 DuckDB" },
@@ -64,7 +65,7 @@ export function DatasetForm({
         }}
       >
         <Row gutter={[10, 10]} align="bottom">
-          <Col xs={12} md={6} lg={4}>
+          <Col xs={12} md={6} lg={3}>
             <label className="field-label">数据源</label>
             <Select
               value={values.source}
@@ -74,17 +75,15 @@ export function DatasetForm({
               size="small"
             />
           </Col>
-          <Col xs={12} md={6} lg={5}>
-            <label className="field-label">证券代码</label>
-            <Input
+          <Col xs={12} md={6} lg={6}>
+            <label className="field-label">证券代码 / 名称</label>
+            <SymbolSearch
               value={values.symbol}
-              onChange={(event) => onChange({ symbol: event.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-              size="small"
+              onChange={(symbol) => onChange({ symbol })}
+              onPick={(hit) => onChange(symbolPick(values, hit))}
             />
           </Col>
-          <Col xs={12} md={6} lg={4}>
+          <Col xs={12} md={6} lg={3}>
             <label className="field-label">资产类型</label>
             <Select
               value={values.asset_type}
@@ -95,7 +94,7 @@ export function DatasetForm({
               size="small"
             />
           </Col>
-          <Col xs={12} md={6} lg={4}>
+          <Col xs={12} md={6} lg={3}>
             <label className="field-label">复权口径</label>
             <Select
               value={values.adjust}
@@ -106,7 +105,7 @@ export function DatasetForm({
               size="small"
             />
           </Col>
-          <Col xs={12} md={6} lg={4}>
+          <Col xs={12} md={6} lg={3}>
             <label className="field-label">初始开始日</label>
             <DatePicker
               value={dayjs(values.start)}
@@ -116,7 +115,7 @@ export function DatasetForm({
               size="small"
             />
           </Col>
-          <Col xs={12} md={6} lg={4}>
+          <Col xs={12} md={6} lg={3}>
             <label className="field-label">初始截止日</label>
             <DatePicker
               value={dayjs(values.end)}
@@ -126,17 +125,7 @@ export function DatasetForm({
               size="small"
             />
           </Col>
-          <Col xs={12} md={6} lg={4}>
-            <label className="field-label">回放截止日</label>
-            <DatePicker
-              value={dayjs(values.until)}
-              onChange={(date) => date && onChange({ until: date.format("YYYY-MM-DD") })}
-              allowClear={false}
-              style={{ width: "100%" }}
-              size="small"
-            />
-          </Col>
-          <Col xs={24} md={6} lg={5}>
+          <Col xs={24} md={6} lg={3}>
             <Button type="primary" htmlType="submit" loading={loading} block size="small">
               {loading ? "正在加载…" : "加载图表"}
             </Button>
@@ -160,6 +149,19 @@ export function DatasetForm({
               label: "计算设置",
               children: (
                 <Row gutter={[10, 10]}>
+                  <Col xs={12} md={6}>
+                    <label className="field-label">数据截止日</label>
+                    <DatePicker
+                      value={dayjs(values.until)}
+                      onChange={(date) => date && onChange({ until: date.format("YYYY-MM-DD") })}
+                      allowClear={false}
+                      style={{ width: "100%" }}
+                      size="small"
+                    />
+                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                      默认今天，只加载到这天的 K 线
+                    </Typography.Text>
+                  </Col>
                   <Col xs={12} md={6}>
                     <label className="field-label">指标预热交易日</label>
                     <InputNumber
