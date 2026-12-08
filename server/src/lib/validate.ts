@@ -39,6 +39,13 @@ export interface ReplayRequest {
   min_bi_len: number;
 }
 
+export interface StrategyReplayRequest {
+  dataset_id: string;
+  cursor: number;
+  strategy: string;
+  params: Record<string, number>;
+}
+
 const SOURCES: readonly Source[] = ["duckdb", "baostock"];
 const ASSET_TYPES: readonly AssetType[] = ["stock", "index", "etf"];
 const ADJUSTS: readonly Adjust[] = ["raw", "qfq", "hfq"];
@@ -287,6 +294,45 @@ export function validateReplayRequest(body: unknown): ReplayRequest {
     dataset_id: datasetId as string,
     cursor: cursor as number,
     min_bi_len: minBiLen as number,
+  };
+}
+
+/** 校验 `/api/strategy/replay` 请求体。策略参数的具体取值范围由侧车按策略声明校验。 */
+export function validateStrategyReplayRequest(body: unknown): StrategyReplayRequest {
+  if (!isPlainObject(body)) {
+    throw new RequestValidationError([{ loc: ["body"], msg: NOT_AN_OBJECT }]);
+  }
+
+  const errors: ValidationItem[] = [];
+  const datasetId = readField(body, { name: "dataset_id", read: (raw) => coerceString(raw.dataset_id) }, errors);
+  const cursor = readField(body, { name: "cursor", read: (raw) => coerceInt(raw.cursor), range: { min: 1 } }, errors);
+  const strategy = readField(body, { name: "strategy", read: (raw) => coerceString(raw.strategy) }, errors);
+
+  let params: Record<string, number> = {};
+  if ("params" in body && body.params !== undefined) {
+    const raw = body.params;
+    if (!isPlainObject(raw)) {
+      errors.push({ loc: ["body", "params"], msg: NOT_AN_OBJECT });
+    } else {
+      for (const [key, value] of Object.entries(raw)) {
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          errors.push({ loc: ["body", "params", key], msg: "Input should be a valid number" });
+          continue;
+        }
+        params[key] = value;
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new RequestValidationError(errors);
+  }
+
+  return {
+    dataset_id: datasetId as string,
+    cursor: cursor as number,
+    strategy: strategy as string,
+    params,
   };
 }
 

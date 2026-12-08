@@ -1,8 +1,9 @@
 /** 应用根组件：组装表单、图表、回放控制与读数面板。 */
 
-import { App as AntdApp, Button, Card, Col, ConfigProvider, Row, Typography } from "antd";
+import { Alert, App as AntdApp, Button, Card, Col, ConfigProvider, Row, Typography } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchStrategies } from "./api/client.ts";
 import { AppHeader } from "./components/AppHeader.tsx";
 import { ChartCanvas } from "./components/ChartCanvas.tsx";
 import { ChartProvider, useChart } from "./components/ChartProvider.tsx";
@@ -11,15 +12,17 @@ import { DatasetForm } from "./components/DatasetForm.tsx";
 import { IndicatorParamsModal } from "./components/IndicatorParamsModal.tsx";
 import { ReadoutPanel } from "./components/ReadoutPanel.tsx";
 import { ReplayControls } from "./components/ReplayControls.tsx";
+import { StrategyParamsModal } from "./components/StrategyParamsModal.tsx";
 import { useKeyboardReplay } from "./hooks/useKeyboardReplay.ts";
 import { useDebugHandle } from "./hooks/useDebugHandle.ts";
 import { useReplayController } from "./hooks/useReplayController.ts";
 import { getConfig, setConfig, useConfig } from "./state/config.ts";
 import { addRecent, useRecent, type RecentItem } from "./state/recent.ts";
 import { darkTheme } from "./theme.ts";
-import type { ChanKey, ChartConfig, IndicatorName, IndicatorParams } from "./types.ts";
+import type { ChanKey, ChartConfig, IndicatorName, IndicatorParams, StrategyMeta } from "./types.ts";
 import { applyRecent, couple, dateRangeError, defaultValues, toRequest, type FormValues } from "./utils/form.ts";
 import { symbolTitle } from "./utils/format.ts";
+import { clampStrategyParams } from "./utils/strategyParams.ts";
 
 export function App() {
   return (
@@ -39,13 +42,31 @@ function Workspace() {
   const [values, setValues] = useState<FormValues>(defaultValues);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [strategies, setStrategies] = useState<StrategyMeta[]>([]);
+  const [strategiesError, setStrategiesError] = useState<string | null>(null);
+  const [strategyParamsId, setStrategyParamsId] = useState<string | null>(null);
   const config = useConfig();
   const recent = useRecent();
   const { view, viewLimited } = useChart();
   const controller = useReplayController(values.min_bi_len, config);
-  const { dataset, load, goTo, applyIndicators, renderStructure, resetView } = controller;
+  const { dataset, load, goTo, applyIndicators, renderStructure, applyStrategies, resetView } = controller;
 
   useDebugHandle(view);
+
+  // ── 策略清单只拉一次：开关与参数弹窗都由服务端声明驱动 ────────────────
+  useEffect(() => {
+    const abort = new AbortController();
+    fetchStrategies(abort.signal)
+      .then((list) => {
+        setStrategies(list);
+        setStrategiesError(null);
+      })
+      .catch((error: unknown) => {
+        if ((error as Error).name === "AbortError") return;
+        setStrategiesError(`策略清单获取失败：${(error as Error).message}`);
+      });
+    return () => abort.abort();
+  }, []);
 
   // ── 加载成功后写入最近使用 ────────────────────────────────────────────
   const lastAdded = useRef<string | null>(null);
@@ -119,6 +140,36 @@ function Workspace() {
     [config, renderStructure],
   );
 
+  const handleStrategyChange = useCallback(
+    (id: string, enabled: boolean) => {
+      const spec = strategies.find((item) => item.id === id);
+      if (!spec) return;
+      const next: ChartConfig = {
+        ...config,
+        strategies: {
+          ...config.strategies,
+          [id]: { enabled, params: clampStrategyParams(spec.params, config.strategies[id]?.params ?? {}) },
+        },
+      };
+      setConfig(next);
+      applyStrategies(next);
+    },
+    [config, strategies, applyStrategies],
+  );
+
+  const handleSaveStrategyParams = useCallback(
+    (id: string, params: Record<string, number>) => {
+      const next: ChartConfig = {
+        ...config,
+        strategies: { ...config.strategies, [id]: { enabled: config.strategies[id]?.enabled ?? false, params } },
+      };
+      setConfig(next);
+      setStrategyParamsId(null);
+      applyStrategies(next);
+    },
+    [config, applyStrategies],
+  );
+
   const handleSaveParams = useCallback(
     async (params: IndicatorParams) => {
       const next: ChartConfig = { ...config, params };
@@ -180,10 +231,27 @@ function Workspace() {
             <ChartToolbar
               config={config}
               disabled={!dataset || controller.loading}
+              strategies={strategies}
               onIndicatorChange={handleIndicatorChange}
               onChanChange={handleChanChange}
+              onStrategyChange={handleStrategyChange}
+              onStrategyParams={setStrategyParamsId}
               onResetView={resetView}
             />
+
+            {controller.strategyError || strategiesError ? (
+              <Alert
+                type="warning"
+                showIcon
+                closable
+                message={controller.strategyError ?? strategiesError}
+                onClose={() => {
+                  controller.clearStrategyError();
+                  setStrategiesError(null);
+                }}
+                style={{ marginBottom: 8 }}
+              />
+            ) : null}
 
             <ChartCanvas loading={controller.loading} hasDataset={Boolean(dataset)} />
           </Card>
@@ -217,6 +285,14 @@ function Workspace() {
         params={config.params}
         onCancel={() => setParamsOpen(false)}
         onSave={handleSaveParams}
+      />
+
+      <StrategyParamsModal
+        open={strategyParamsId !== null}
+        strategy={strategies.find((item) => item.id === strategyParamsId) ?? null}
+        params={config.strategies[strategyParamsId ?? ""]?.params ?? {}}
+        onCancel={() => setStrategyParamsId(null)}
+        onSave={handleSaveStrategyParams}
       />
     </>
   );

@@ -18,7 +18,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from backend import providers
+from backend import providers, strategies
 from backend.chan import replay
 from backend.models import Bar, DataRequest
 from backend.providers import ProviderError
@@ -119,6 +119,38 @@ def chan_replay(params: dict[str, Any]) -> dict[str, Any]:
     return {"json": json.dumps(snapshot, ensure_ascii=False, allow_nan=False, separators=(",", ":"))}
 
 
+def strategy_list(_: dict[str, Any]) -> dict[str, Any]:
+    """可用策略及其参数声明。"""
+    return {
+        "json": json.dumps(
+            {"strategies": strategies.describe()},
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+    }
+
+
+def strategy_replay(params: dict[str, Any]) -> dict[str, Any]:
+    """按策略计算 ≤ cursor 的买卖点事件，返回 Python 原始 JSON 文本。
+
+    与 ``chan.replay`` 一样只切 ``bars[:cursor]``，结构上不可能看到未来数据。
+    """
+    dataset = _require(params["dataset_id"])
+    cursor = int(params["cursor"])
+    if not 1 <= cursor <= len(dataset.bars):
+        raise ValueError(f"cursor 必须满足 1 <= cursor <= {len(dataset.bars)}")
+
+    selected = [*dataset.warmup, *dataset.bars[:cursor]]
+    result = {
+        "strategy": params["strategy"],
+        "cursor": cursor,
+        "date": dataset.bars[cursor - 1].date.isoformat(),
+        "signals": strategies.run(params["strategy"], selected, params.get("params") or {}),
+    }
+    return {"json": json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":"))}
+
+
 def _dump(bars: list[Bar]) -> list[dict[str, Any]]:
     return [bar.model_dump(mode="json") for bar in bars]
 
@@ -132,6 +164,8 @@ METHODS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "dataset.loadBaostock": dataset_load_baostock,
     "dataset.release": dataset_release,
     "chan.replay": chan_replay,
+    "strategy.list": strategy_list,
+    "strategy.replay": strategy_replay,
 }
 
 # 这些方法必须串行执行（baostock 非线程安全），且不能占用主循环。

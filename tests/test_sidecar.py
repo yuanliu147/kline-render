@@ -397,6 +397,109 @@ class SidecarTests(unittest.TestCase):
         self.assertTrue(self.sidecar.result("ping")["ok"])
 
 
+class StrategyRpcTests(unittest.TestCase):
+    """非缠论买卖点策略的 RPC：清单形状、字节稳定、无前视与错误码。"""
+
+    STRATEGY_ID = "1" * 32
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sidecar = Sidecar()
+        cls.sidecar.result(
+            "dataset.buildFromRows",
+            {
+                "dataset_id": cls.STRATEGY_ID,
+                "request": duckdb_request(),
+                "warmup_rows": [],
+                "main_rows": synthetic_rows(80),
+            },
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sidecar.close()
+
+    def replay(self, **overrides):
+        params = {"dataset_id": self.STRATEGY_ID, "cursor": 60, "strategy": "ma_cross"}
+        params.update(overrides)
+        return self.sidecar.result("strategy.replay", params)["json"]
+
+    def test_strategy_list_shape(self):
+        payload = json.loads(self.sidecar.result("strategy.list")["json"])
+        ids = [item["id"] for item in payload["strategies"]]
+        self.assertEqual(ids, ["ma_cross", "macd_cross", "rsi_reversion"])
+        for item in payload["strategies"]:
+            self.assertTrue(item["name"])
+            self.assertGreater(len(item["params"]), 0)
+
+    def test_replay_is_byte_stable(self):
+        raw = self.replay()
+        self.assertEqual(
+            raw,
+            json.dumps(json.loads(raw), ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        )
+        self.assertNotIn("NaN", raw)
+        self.assertNotIn("Infinity", raw)
+
+        payload = json.loads(raw)
+        self.assertEqual(payload["strategy"], "ma_cross")
+        self.assertEqual(payload["cursor"], 60)
+        self.assertGreater(len(payload["signals"]), 0)
+        for signal in payload["signals"]:
+            self.assertEqual(set(signal), {"timestamp", "date", "kind", "label", "price", "signal"})
+
+    def test_replay_no_lookahead(self):
+        extended_id = "3" * 32
+        rows = synthetic_rows(80)
+        future = synthetic_rows(20, start=START + timedelta(days=80), extreme=True)
+        self.sidecar.result(
+            "dataset.buildFromRows",
+            {
+                "dataset_id": extended_id,
+                "request": duckdb_request(until=(START + timedelta(days=99)).isoformat()),
+                "warmup_rows": [],
+                "main_rows": rows + future,
+            },
+        )
+        historical = self.replay(cursor=40, strategy="macd_cross")
+        with_future = self.replay(dataset_id=extended_id, cursor=40, strategy="macd_cross")
+        self.assertEqual(historical, with_future)
+
+    def test_replay_is_deterministic_and_rollback_safe(self):
+        initial = self.replay(cursor=30)
+        self.replay(cursor=70)
+        self.assertEqual(self.replay(cursor=30), initial)
+
+    def test_replay_rejects_out_of_range_cursor(self):
+        error = self.sidecar.error(
+            "strategy.replay",
+            {"dataset_id": self.STRATEGY_ID, "cursor": 999, "strategy": "ma_cross"},
+        )
+        self.assertEqual(error["data"]["app_code"], "invalid_cursor")
+        self.assertEqual(error["data"]["status"], 422)
+
+    def test_replay_rejects_missing_dataset(self):
+        error = self.sidecar.error("strategy.replay", {"dataset_id": "0" * 32, "cursor": 1, "strategy": "ma_cross"})
+        self.assertEqual(error["data"]["app_code"], "dataset_not_found")
+        self.assertEqual(error["data"]["status"], 410)
+
+    def test_replay_rejects_unknown_strategy(self):
+        error = self.sidecar.error(
+            "strategy.replay",
+            {"dataset_id": self.STRATEGY_ID, "cursor": 60, "strategy": "nope"},
+        )
+        self.assertEqual(error["data"]["app_code"], "UNKNOWN_STRATEGY")
+        self.assertEqual(error["data"]["status"], 404)
+
+    def test_replay_rejects_invalid_params(self):
+        error = self.sidecar.error(
+            "strategy.replay",
+            {"dataset_id": self.STRATEGY_ID, "cursor": 60, "strategy": "ma_cross", "params": {"fast": 50, "slow": 20}},
+        )
+        self.assertEqual(error["data"]["app_code"], "INVALID_STRATEGY_PARAM")
+        self.assertEqual(error["data"]["status"], 422)
+
+
 class LifecycleTests(unittest.TestCase):
     def test_noise_on_stdout_does_not_break_protocol(self):
         """baostock / czsc 会往 stdout 打印，噪音绝不能进协议流。"""

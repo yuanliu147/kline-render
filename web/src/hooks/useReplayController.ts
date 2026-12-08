@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useRef, useState } from "react";
-import { createDataset, replay } from "../api/client.ts";
+import { createDataset, replay, strategyReplay } from "../api/client.ts";
 import { useChart } from "../components/ChartProvider.tsx";
 import type { ChartConfig, DataRequest, Dataset, Snapshot } from "../types.ts";
 import { requiredWarmupBars } from "../utils/warmup.ts";
@@ -26,15 +26,20 @@ export interface ReplayController {
   loading: boolean;
   replaying: boolean;
   error: string | null;
+  /** 策略买卖点拉取失败；与主回放互不影响。 */
+  strategyError: string | null;
   /** 图表内部状态变了（缩放/滚动/指标重算），读数需要重读。 */
   revision: number;
   load: (request: DataRequest, config: ChartConfig, preserveDate?: string) => Promise<void>;
   goTo: (target: number, options?: GoToOptions) => Promise<void>;
   clearError: () => void;
+  clearStrategyError: () => void;
   /** 指标参数变化后调用：预热不够就重载数据集，否则只重算指标。 */
   applyIndicators: (config: ChartConfig) => Promise<void>;
   /** 缠论图层开关变化后重画 overlay。 */
   renderStructure: (config: ChartConfig) => void;
+  /** 策略开关或参数变化后按当前时点重取买卖点。 */
+  applyStrategies: (config: ChartConfig) => void;
   resetView: () => void;
 }
 
@@ -56,12 +61,15 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
   const [loading, setLoading] = useState(false);
   const [replaying, setReplaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [strategyError, setStrategyError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
   const datasetSequence = useRef(0);
   const replaySequence = useRef(0);
+  const strategySequence = useRef(0);
   const datasetController = useRef<AbortController | null>(null);
   const replayController = useRef<AbortController | null>(null);
+  const strategyController = useRef<AbortController | null>(null);
   // 命令式状态：goTo 依赖最新的 dataset / appliedCursor，用 ref 避免闭包过期
   const datasetRef = useRef<Dataset | null>(null);
   const appliedCursorRef = useRef(0);
@@ -71,6 +79,38 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
   // 缠论图层开关变化后要重画 overlay，goTo 也需要最新的 chan 可见性
   const configRef = useRef(config);
   configRef.current = config;
+
+  /** 按配置拉取已启用策略的买卖点；失败只记 strategyError，不影响主回放。 */
+  const renderStrategies = useCallback(
+    async (datasetId: string, cursor: number, next: ChartConfig) => {
+      const enabled = Object.entries(next.strategies).filter(([, value]) => value.enabled);
+      const sequence = ++strategySequence.current;
+      strategyController.current?.abort();
+      if (enabled.length === 0) {
+        view?.renderStrategySignals([]);
+        setStrategyError(null);
+        return;
+      }
+
+      const controller = new AbortController();
+      strategyController.current = controller;
+      try {
+        const groups = await Promise.all(
+          enabled.map(async ([id, value]) => {
+            const snapshot = await strategyReplay(datasetId, cursor, id, value.params, controller.signal);
+            return { strategy: id, signals: snapshot.signals };
+          }),
+        );
+        if (sequence !== strategySequence.current) return;
+        view?.renderStrategySignals(groups);
+        setStrategyError(null);
+      } catch (caught) {
+        if ((caught as Error).name === "AbortError" || sequence !== strategySequence.current) return;
+        setStrategyError(`策略买卖点获取失败：${(caught as Error).message}`);
+      }
+    },
+    [view],
+  );
 
   const goTo = useCallback(
     async (target: number, options: GoToOptions = {}) => {
@@ -98,6 +138,7 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
         setSnapshot(result);
         // 缠论结构必须在这里画：overlay 挂在图表上，不是 React 状态
         view.renderStructure(result, configRef.current.chan);
+        void renderStrategies(current.dataset_id, next, configRef.current);
         setError(null);
       } catch (caught) {
         if ((caught as Error).name !== "AbortError" && sequence === replaySequence.current) {
@@ -108,7 +149,7 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
         if (sequence === replaySequence.current) setReplaying(false);
       }
     },
-    [view],
+    [view, renderStrategies],
   );
 
   const load = useCallback(
@@ -121,6 +162,8 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
       datasetController.current?.abort();
       replayController.current?.abort();
       replaySequence.current += 1;
+      strategyController.current?.abort();
+      strategySequence.current += 1;
       const controller = new AbortController();
       datasetController.current = controller;
       setLoading(true);
@@ -147,6 +190,8 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
         if (sequence !== datasetSequence.current) return;
         view.resetView();
         view.renderStructure(null, config.chan);
+        view.renderStrategySignals([]);
+        setStrategyError(null);
         setRevision((value) => value + 1);
 
         const target = preserveDate ? cursorForDate(result, preserveDate) : result.initial_cursor;
@@ -190,6 +235,15 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
     [view],
   );
 
+  const applyStrategies = useCallback(
+    (next: ChartConfig) => {
+      const current = datasetRef.current;
+      if (!current || !view) return;
+      void renderStrategies(current.dataset_id, appliedCursorRef.current || 1, next);
+    },
+    [renderStrategies, view],
+  );
+
   const resetView = useCallback(() => {
     view?.resetView();
     setRevision((value) => value + 1);
@@ -203,12 +257,15 @@ export function useReplayController(minBiLen: number, config: ChartConfig): Repl
     loading,
     replaying,
     error,
+    strategyError,
     revision,
     load,
     goTo,
     clearError: useCallback(() => setError(null), []),
+    clearStrategyError: useCallback(() => setStrategyError(null), []),
     applyIndicators,
     renderStructure,
+    applyStrategies,
     resetView,
   };
 }

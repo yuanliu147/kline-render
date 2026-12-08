@@ -1,6 +1,6 @@
 /** 后端 API 客户端 —— 与 `static/app.js::api` 行为一致。 */
 
-import type { DataRequest, Dataset, Snapshot, SymbolEntry } from "../types.ts";
+import type { DataRequest, Dataset, Snapshot, StrategyMeta, StrategySnapshot, SymbolEntry } from "../types.ts";
 import { apiErrorMessage, type ErrorEnvelope } from "../utils/apiError.ts";
 
 export class ApiError extends Error {
@@ -54,4 +54,22 @@ export function replay(
   signal?: AbortSignal,
 ): Promise<Snapshot> {
   return api<Snapshot>("/api/replay", { dataset_id: datasetId, cursor, min_bi_len: minBiLen }, signal);
+}
+
+/** 可用的非缠论买卖点策略及其参数声明。 */
+export async function fetchStrategies(signal?: AbortSignal): Promise<StrategyMeta[]> {
+  const response = await fetch("/api/strategies", { signal });
+  const payload = await unwrap<{ strategies: StrategyMeta[] }>(response);
+  return payload.strategies;
+}
+
+/** 按策略计算 ≤ cursor 的买卖点事件。 */
+export function strategyReplay(
+  datasetId: string,
+  cursor: number,
+  strategy: string,
+  params: Record<string, number>,
+  signal?: AbortSignal,
+): Promise<StrategySnapshot> {
+  return api<StrategySnapshot>("/api/strategy/replay", { dataset_id: datasetId, cursor, strategy, params }, signal);
 }

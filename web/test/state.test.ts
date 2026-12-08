@@ -46,6 +46,21 @@ describe("配置持久化", () => {
     expect(current.params.MA.periods).toEqual([5, 10, 20, 60]);
   });
 
+  it("旧存档没有 strategies 键时补空对象", async () => {
+    store.set("kline-render-config", JSON.stringify({ chan: { fx: true } }));
+    const { config } = await loadModules();
+    expect(config.getConfig().strategies).toEqual({});
+  });
+
+  it("保留存档里的策略开关与参数", async () => {
+    store.set(
+      "kline-render-config",
+      JSON.stringify({ strategies: { ma_cross: { enabled: true, params: { fast: 3, slow: 30 } } } }),
+    );
+    const { config } = await loadModules();
+    expect(config.getConfig().strategies.ma_cross).toEqual({ enabled: true, params: { fast: 3, slow: 30 } });
+  });
+
   it("坏 JSON 回退到默认配置", async () => {
     store.set("kline-render-config", "{not json");
     const { config } = await loadModules();

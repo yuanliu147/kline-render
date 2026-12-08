@@ -63,9 +63,15 @@ export function registerChanOverlays(): void {
     needDefaultYAxisFigure: false,
     createPointFigures({ coordinates, overlay }) {
       if (!coordinates.length) return [];
-      const data = overlay.extendData as { kind?: "buy" | "sell"; label?: string } | undefined;
+      const data = overlay.extendData as
+        | { kind?: "buy" | "sell"; label?: string; source?: "chan" | "strategy" }
+        | undefined;
       const isBuy = data?.kind === "buy";
-      const text = SIGNAL_BADGES[data?.label ?? ""] ?? (isBuy ? "B" : "S");
+      // 策略信号自带短标签（金叉/死叉/超卖/超买），缠论信号走 B1/S2 徽标
+      const text =
+        data?.source === "strategy"
+          ? (data.label ?? (isBuy ? "B" : "S"))
+          : (SIGNAL_BADGES[data?.label ?? ""] ?? (isBuy ? "B" : "S"));
       return [
         {
           type: "text",

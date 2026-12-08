@@ -96,3 +96,8 @@ export function finiteEntries(values: Record<string, number | undefined>): Array
 export function symbolTitle(name: string | null | undefined, symbol: string): string {
   return name ? `${name} ${symbol}` : symbol;
 }
+
+/** 输入框回显：有名称时显示「名称(代码)」，否则只显示代码。 */
+export function symbolDisplay(name: string | null | undefined, symbol: string): string {
+  return name ? `${name}(${symbol})` : symbol;
+}

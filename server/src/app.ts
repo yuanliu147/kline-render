@@ -17,7 +17,7 @@ import type { DuckDBClient } from "./lib/duckdb.ts";
 import type { NamesClient } from "./lib/names.ts";
 import type { DatasetRegistry } from "./lib/registry.ts";
 import type { SidecarClient } from "./lib/sidecar.ts";
-import { parseJsonBody, validateDataRequest, validateReplayRequest, type DataRequest } from "./lib/validate.ts";
+import { parseJsonBody, validateDataRequest, validateReplayRequest, validateStrategyReplayRequest, type DataRequest } from "./lib/validate.ts";
 import type { Config } from "./config.ts";
 
 export interface AppDeps {
@@ -182,6 +182,35 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
 
     // 原样透传 Python 序列化的文本：与旧服务字节一致，绕开 JS/Python 浮点格式差异
+    return sendJson(reply, 200, result.json);
+  });
+
+  // ── GET /api/strategies（非缠论买卖点策略清单）────────────────────────
+  app.get("/api/strategies", async (_request, reply) => {
+    const result = await sidecar.call<{ json: string }>("strategy.list", {});
+    return sendJson(reply, 200, result.json);
+  });
+
+  // ── POST /api/strategy/replay ─────────────────────────────────────────
+  app.post("/api/strategy/replay", async (request, reply) => {
+    const body = parseJsonBody(
+      (request as RequestWithRawBody).rawBody ?? Buffer.alloc(0),
+      request.headers["content-type"],
+    );
+    const strategyRequest = validateStrategyReplayRequest(body);
+
+    if (!registry.has(strategyRequest.dataset_id)) {
+      throw datasetNotFound();
+    }
+
+    const result = await sidecar.call<{ json: string }>("strategy.replay", {
+      dataset_id: strategyRequest.dataset_id,
+      cursor: strategyRequest.cursor,
+      strategy: strategyRequest.strategy,
+      params: strategyRequest.params,
+    });
+
+    // 与 /api/replay 同样原样透传：策略事件里都是 Python 计算的浮点数
     return sendJson(reply, 200, result.json);
   });
 

@@ -9,10 +9,13 @@
  */
 
 import type { Adjust, AssetType, DataRequest, Source, SymbolEntry } from "../types.ts";
+import { symbolDisplay } from "./format.ts";
 
 export interface FormValues {
   source: Source;
   symbol: string;
+  /** 输入框回显文本（如「贵州茅台(600519.SH)」）；只用于展示，不参与提交。 */
+  symbolLabel: string | null;
   asset_type: AssetType;
   adjust: Adjust;
   start: string;
@@ -40,6 +43,7 @@ export function defaultValues(): FormValues {
   return {
     source: "duckdb",
     symbol: "600519.SH",
+    symbolLabel: null,
     asset_type: "stock",
     adjust: "qfq",
     start: toInputDate(start),
@@ -70,8 +74,15 @@ export function couple(previous: FormValues, patch: Partial<FormValues>): FormVa
 }
 
 /** 回填最近使用的标的：先切数据源（可能锁定资产类型），再套用资产类型与代码。 */
-export function applyRecent(previous: FormValues, item: { source: Source; asset_type: AssetType; symbol: string }): FormValues {
-  return couple(couple(previous, { source: item.source }), { asset_type: item.asset_type, symbol: item.symbol });
+export function applyRecent(
+  previous: FormValues,
+  item: { source: Source; asset_type: AssetType; symbol: string; name?: string | null },
+): FormValues {
+  return couple(couple(previous, { source: item.source }), {
+    asset_type: item.asset_type,
+    symbol: item.symbol,
+    symbolLabel: symbolDisplay(item.name, item.symbol),
+  });
 }
 
 /**
@@ -81,9 +92,13 @@ export function applyRecent(previous: FormValues, item: { source: Source; asset_
  */
 export function symbolPick(
   values: FormValues,
-  hit: Pick<SymbolEntry, "symbol" | "asset_type">,
+  hit: Pick<SymbolEntry, "symbol" | "asset_type"> & { name?: string | null },
 ): Partial<FormValues> {
-  const patch: Partial<FormValues> = { symbol: hit.symbol, asset_type: hit.asset_type };
+  const patch: Partial<FormValues> = {
+    symbol: hit.symbol,
+    symbolLabel: symbolDisplay(hit.name, hit.symbol),
+    asset_type: hit.asset_type,
+  };
   if (values.source === "duckdb" && hit.asset_type !== "stock") {
     patch.source = "baostock";
   }

@@ -8,10 +8,12 @@ import {
   formatRatio,
   formatTimestamp,
   indicatorValueName,
+  symbolDisplay,
   symbolTitle,
 } from "../src/utils/format.ts";
 import { requiredWarmupBars } from "../src/utils/warmup.ts";
 import { parseIndicatorParams } from "../src/utils/indicatorParams.ts";
+import { clampStrategyParams } from "../src/utils/strategyParams.ts";
 import { applyRecent, couple, dateRangeError, defaultValues, symbolPick, toRequest } from "../src/utils/form.ts";
 import { apiErrorMessage } from "../src/utils/apiError.ts";
 import { MA_PALETTE, maColor } from "../src/chart/palette.ts";
@@ -69,6 +71,11 @@ describe("format", () => {
   it("标题在有/无名称时的表现", () => {
     expect(symbolTitle("贵州茅台", "600519.SH")).toBe("贵州茅台 600519.SH");
     expect(symbolTitle(null, "430047.BJ")).toBe("430047.BJ");
+  });
+
+  it("输入框回显在有/无名称时的表现", () => {
+    expect(symbolDisplay("贵州茅台", "600519.SH")).toBe("贵州茅台(600519.SH)");
+    expect(symbolDisplay(null, "430047.BJ")).toBe("430047.BJ");
   });
 });
 
@@ -178,11 +185,17 @@ describe("表单联动", () => {
 
   it("回填最近标的：先切数据源再套资产类型", () => {
     const previous = defaultValues();
-    const next = applyRecent(previous, { source: "baostock", asset_type: "etf", symbol: "510880.SH" });
+    const next = applyRecent(previous, { source: "baostock", asset_type: "etf", symbol: "510880.SH", name: "红利ETF" });
     expect(next.source).toBe("baostock");
     expect(next.asset_type).toBe("etf");
     expect(next.symbol).toBe("510880.SH");
+    expect(next.symbolLabel).toBe("红利ETF(510880.SH)");
     expect(next.adjust).toBe("hfq");
+  });
+
+  it("回填没有名称的旧存档条目时回显退化为代码", () => {
+    const next = applyRecent(defaultValues(), { source: "duckdb", asset_type: "stock", symbol: "600519.SH" });
+    expect(next.symbolLabel).toBe("600519.SH");
   });
 
   it("回填 DuckDB 标的时资产类型被强制改回个股", () => {
@@ -193,11 +206,12 @@ describe("表单联动", () => {
 
   it("搜索命中个股：保持 DuckDB 与复权口径", () => {
     const previous = defaultValues();
-    const next = couple(previous, symbolPick(previous, { symbol: "000001.SZ", asset_type: "stock" }));
+    const next = couple(previous, symbolPick(previous, { symbol: "000001.SZ", asset_type: "stock", name: "平安银行" }));
     expect(next.source).toBe("duckdb");
     expect(next.asset_type).toBe("stock");
     expect(next.adjust).toBe("qfq");
     expect(next.symbol).toBe("000001.SZ");
+    expect(next.symbolLabel).toBe("平安银行(000001.SZ)");
   });
 
   it("搜索命中 ETF / 指数：DuckDB 下自动切到 Baostock 并套用复权规则", () => {
@@ -240,6 +254,34 @@ describe("日期顺序", () => {
     expect(dateRangeError({ start: "2020-01-01", end: "2025-12-05", until: "2020-01-01" })).toBe(
       "初始截止日（2025-12-05）不能晚于数据截止日（2020-01-01），可在「计算设置」里调整。",
     );
+  });
+});
+
+describe("clampStrategyParams", () => {
+  const specs = [
+    { name: "fast", label: "快线周期", default: 5, min: 2, max: 120, step: 1, kind: "int" as const },
+    { name: "slow", label: "慢线周期", default: 20, min: 3, max: 250, step: 1, kind: "int" as const },
+    { name: "threshold", label: "阈值", default: 30, min: 0, max: 100, step: 0.5, kind: "float" as const },
+  ];
+
+  it("缺失参数用默认值，未声明的参数丢弃", () => {
+    expect(clampStrategyParams(specs, { fast: 10, nope: 1 })).toEqual({ fast: 10, slow: 20, threshold: 30 });
+  });
+
+  it("越界值夹到区间内", () => {
+    expect(clampStrategyParams(specs, { fast: 1, slow: 999 })).toEqual({ fast: 2, slow: 250, threshold: 30 });
+  });
+
+  it("非有限值回退默认值", () => {
+    expect(clampStrategyParams(specs, { fast: Number.NaN, slow: null, threshold: undefined })).toEqual({
+      fast: 5,
+      slow: 20,
+      threshold: 30,
+    });
+  });
+
+  it("按 kind 决定取整还是保留小数", () => {
+    expect(clampStrategyParams(specs, { fast: 5.6, threshold: 30.5 })).toEqual({ fast: 6, slow: 20, threshold: 30.5 });
   });
 });
 

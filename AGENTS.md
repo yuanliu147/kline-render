@@ -113,10 +113,10 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-当前默认数据路径是开发机专属路径，其他机器通常必须覆盖：
+当前默认数据路径按当前用户家目录（`~`）解析，其他机器用环境变量覆盖：
 
-- `KLINE_DUCKDB_PATH`：默认 `/Users/admin/Library/Application Support/hithink-finance/data/market.duckdb`，必需；需包含上述三个日线视图。
-- `KLINE_NAMES_DB_PATH`：默认 `/Users/admin/WorkSpace/baostock_data/data/baostock.db`，可选；需有 `stock_basic(code, code_name, type, status)`，缺失时名称为 null、搜索为空。
+- `KLINE_DUCKDB_PATH`：默认 `~/Library/Application Support/hithink-finance/data/market.duckdb`，必需；需包含上述三个日线视图。
+- `KLINE_NAMES_DB_PATH`：默认 `~/WorkSpace/baostock_data/data/baostock.db`，可选；需有 `stock_basic(code, code_name, type, status)`，缺失时名称为 null、搜索为空。
 - `KLINE_PYTHON`：默认 `.venv/bin/python`。
 - `KLINE_CACHE_DIR`：默认 `.cache/baostock`。
 - `KLINE_HOST` / `KLINE_PORT`：默认 `127.0.0.1` / `8000`。

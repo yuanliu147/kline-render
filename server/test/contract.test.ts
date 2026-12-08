@@ -378,6 +378,118 @@ describe("GET /api/symbols", () => {
   });
 });
 
+describe("GET /api/strategies", () => {
+  it("返回策略清单与参数声明", async () => {
+    const response = await app.inject({ method: "GET", url: "/api/strategies" });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-type"], "application/json");
+
+    const body = response.json();
+    assert.deepEqual(
+      body.strategies.map((item: { id: string }) => item.id),
+      ["ma_cross", "macd_cross", "rsi_reversion"],
+    );
+    for (const strategy of body.strategies) {
+      assert.ok(strategy.name);
+      assert.ok(strategy.params.length > 0);
+      for (const spec of strategy.params) {
+        assert.deepEqual(Object.keys(spec).sort(), ["default", "kind", "label", "max", "min", "name", "step"]);
+      }
+    }
+  });
+});
+
+describe("POST /api/strategy/replay", () => {
+  async function strategyReplay(payload: unknown) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/strategy/replay",
+      headers: { "content-type": "application/json" },
+      payload: JSON.stringify(payload),
+    });
+    return { response, body: response.json() };
+  }
+
+  it("返回与缠论信号同形状的事件，且不早于当前 cursor", async () => {
+    const { body: dataset } = await createDataset();
+    const { response, body } = await strategyReplay({
+      dataset_id: dataset.dataset_id,
+      cursor: dataset.max_cursor,
+      strategy: "ma_cross",
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["content-type"], "application/json");
+
+    assert.deepEqual(Object.keys(body).sort(), ["cursor", "date", "signals", "strategy"]);
+    assert.equal(body.strategy, "ma_cross");
+    assert.equal(body.cursor, dataset.max_cursor);
+    assert.equal(body.date, dataset.bars.at(-1).date);
+    assert.ok(body.signals.length > 0);
+    for (const signal of body.signals) {
+      assert.deepEqual(Object.keys(signal).sort(), ["date", "kind", "label", "price", "signal", "timestamp"]);
+      assert.ok(["buy", "sell"].includes(signal.kind));
+      assert.ok(Number.isFinite(signal.price));
+      assert.ok(signal.timestamp <= dataset.bars.at(-1).timestamp);
+      assert.ok(signal.signal.startsWith("ma_cross:"));
+    }
+  });
+
+  it("同一 cursor 幂等，前进后回退结果不变", async () => {
+    const { body: dataset } = await createDataset();
+    const at = async (cursor: number) =>
+      (await strategyReplay({ dataset_id: dataset.dataset_id, cursor, strategy: "macd_cross" })).response.body;
+
+    const initial = await at(20);
+    await at(45);
+    assert.equal(await at(20), initial);
+  });
+
+  it("cursor 越界 → 422 invalid_cursor", async () => {
+    const { body: dataset } = await createDataset();
+    const { response, body } = await strategyReplay({
+      dataset_id: dataset.dataset_id,
+      cursor: dataset.max_cursor + 1,
+      strategy: "ma_cross",
+    });
+    assert.equal(response.statusCode, 422);
+    assert.equal(body.error.code, "invalid_cursor");
+  });
+
+  it("未知 dataset_id → 410", async () => {
+    const { response, body } = await strategyReplay({
+      dataset_id: "0".repeat(32),
+      cursor: 1,
+      strategy: "ma_cross",
+    });
+    assert.equal(response.statusCode, 410);
+    assert.deepEqual(body.error, {
+      code: "dataset_not_found",
+      message: "数据集已失效，请重新加载标的。",
+      details: {},
+    });
+  });
+
+  it("未知策略 → 404，非法参数 → 422", async () => {
+    const { body: dataset } = await createDataset();
+    const unknown = await strategyReplay({
+      dataset_id: dataset.dataset_id,
+      cursor: 10,
+      strategy: "nope",
+    });
+    assert.equal(unknown.response.statusCode, 404);
+    assert.equal(unknown.body.error.code, "UNKNOWN_STRATEGY");
+
+    const invalid = await strategyReplay({
+      dataset_id: dataset.dataset_id,
+      cursor: 10,
+      strategy: "ma_cross",
+      params: { fast: 50, slow: 20 },
+    });
+    assert.equal(invalid.response.statusCode, 422);
+    assert.equal(invalid.body.error.code, "INVALID_STRATEGY_PARAM");
+  });
+});
+
 describe("路由层", () => {
   it("GET / 返回旧前端页面", async () => {
     const response = await app.inject({ method: "GET", url: "/" });

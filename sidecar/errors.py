@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from backend.providers import ProviderError
+from backend.strategies import StrategyError
 
 DATASET_MISSING_MESSAGE = "数据集已失效，请重新加载标的。"
 INVALID_REQUEST_MESSAGE = "请求参数不完整或格式错误，请检查输入。"
@@ -18,6 +19,19 @@ def to_rpc_error(exc: BaseException) -> dict[str, Any]:
     ``app_code`` 对应 HTTP 错误码，``status`` 对应 HTTP 状态码。
     """
     if isinstance(exc, ProviderError):
+        return {
+            "code": -32000,
+            "message": exc.message,
+            "data": {
+                "app_code": exc.code,
+                "status": exc.status,
+                "message": exc.message,
+                "details": exc.details,
+            },
+        }
+    if isinstance(exc, StrategyError):
+        # 必须排在 ValidationError / ValueError / KeyError 之前：
+        # 策略错误自带 code 与 status，不能被误映射成 invalid_cursor 或 dataset_not_found。
         return {
             "code": -32000,
             "message": exc.message,

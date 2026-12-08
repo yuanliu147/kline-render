@@ -14,7 +14,7 @@ from typing import Any, Iterator, Sequence
 
 from .models import Bar, DataRequest
 
-DEFAULT_DUCKDB_PATH = Path("/Users/admin/Library/Application Support/hithink-finance/data/market.duckdb")
+DEFAULT_DUCKDB_PATH = Path.home() / "Library/Application Support/hithink-finance/data/market.duckdb"
 CACHE_TTL_SECONDS = 24 * 60 * 60
 BAOSTOCK_FIELDS = "date,code,open,high,low,close,preclose,volume,amount,pctChg"
 _TABLES = {"raw": "v_daily", "qfq": "v_daily_qfq", "hfq": "v_daily_hfq"}

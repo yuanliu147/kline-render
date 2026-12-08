@@ -79,7 +79,8 @@ export function DatasetForm({
             <label className="field-label">证券代码 / 名称</label>
             <SymbolSearch
               value={values.symbol}
-              onChange={(symbol) => onChange({ symbol })}
+              displayValue={values.symbolLabel}
+              onChange={(symbol) => onChange({ symbol, symbolLabel: null })}
               onPick={(hit) => onChange(symbolPick(values, hit))}
             />
           </Col>

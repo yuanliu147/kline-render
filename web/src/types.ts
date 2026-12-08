@@ -128,10 +128,42 @@ export interface IndicatorParams {
   RSI: { n: number };
 }
 
+/** 策略参数声明（GET /api/strategies）。 */
+export interface StrategyParamSpec {
+  name: string;
+  label: string;
+  default: number;
+  min: number;
+  max: number;
+  step: number;
+  kind: "int" | "float";
+}
+
+export interface StrategyMeta {
+  id: string;
+  name: string;
+  params: StrategyParamSpec[];
+}
+
+export interface StrategyConfig {
+  enabled: boolean;
+  params: Record<string, number>;
+}
+
+/** 非缠论策略的买卖点快照（POST /api/strategy/replay）。 */
+export interface StrategySnapshot {
+  strategy: string;
+  cursor: number;
+  date: string;
+  signals: BsSignal[];
+}
+
 export interface ChartConfig {
   indicators: Record<IndicatorName, boolean>;
   chan: Record<ChanKey, boolean>;
   params: IndicatorParams;
+  /** 策略 id → 开关与参数；未收录的策略视为关闭。 */
+  strategies: Record<string, StrategyConfig>;
 }
 
 export interface IndicatorReadout {

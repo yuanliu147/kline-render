@@ -21,9 +21,10 @@ import { registerChanOverlays } from "./overlays.ts";
 import { maColor } from "./palette.ts";
 import { settle } from "./settle.ts";
 import { MAIN_PANE, SUB_PANES, chartStyles } from "./styles.ts";
-import type { ChartConfig, Dataset, IndicatorName, IndicatorReadout, Readout, Snapshot } from "../types.ts";
+import type { BsSignal, ChartConfig, Dataset, IndicatorName, IndicatorReadout, Readout, Snapshot } from "../types.ts";
 
 const GROUP_ID = "chan-replay";
+const STRATEGY_GROUP_ID = "strategy-replay";
 const MAIN_INDICATORS: IndicatorName[] = ["MA", "BOLL"];
 const ALL_INDICATORS: IndicatorName[] = ["MA", "BOLL", "VOL", "MACD", "KDJ", "RSI"];
 
@@ -336,6 +337,27 @@ export class ChartView {
           lock: true,
           points: [{ timestamp: signal.timestamp, value: signal.price }],
           extendData: { kind: signal.kind, label: signal.label },
+        });
+      }
+    }
+    if (overlays.length) {
+      this.#chart.createOverlay(overlays, MAIN_PANE);
+    }
+  }
+
+  /** 重画非缠论策略的买卖点。独立 groupId，与缠论 overlay 互不影响。 */
+  renderStrategySignals(groups: Array<{ strategy: string; signals: BsSignal[] }>): void {
+    this.#chart.removeOverlay({ groupId: STRATEGY_GROUP_ID });
+    const overlays: OverlayCreate[] = [];
+    for (const group of groups) {
+      for (const signal of group.signals) {
+        overlays.push({
+          id: `st-${group.strategy}-${signal.kind}-${signal.timestamp}`,
+          name: "chanSignal",
+          groupId: STRATEGY_GROUP_ID,
+          lock: true,
+          points: [{ timestamp: signal.timestamp, value: signal.price }],
+          extendData: { kind: signal.kind, label: signal.label, source: "strategy" },
         });
       }
     }

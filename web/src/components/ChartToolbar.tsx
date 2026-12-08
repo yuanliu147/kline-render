@@ -2,7 +2,7 @@
 
 import { Button, Checkbox, Divider, Space, Tooltip } from "antd";
 import { maColor } from "../chart/palette.ts";
-import type { ChanKey, ChartConfig, IndicatorName } from "../types.ts";
+import type { ChanKey, ChartConfig, IndicatorName, StrategyMeta } from "../types.ts";
 import { INDICATOR_NAMES } from "../utils/format.ts";
 
 const MAIN_INDICATORS: IndicatorName[] = ["MA", "BOLL"];
@@ -17,16 +17,22 @@ const CHAN_KEYS: Array<{ key: ChanKey; label: string }> = [
 export interface ChartToolbarProps {
   config: ChartConfig;
   disabled: boolean;
+  strategies: StrategyMeta[];
   onIndicatorChange: (name: IndicatorName, enabled: boolean) => void;
   onChanChange: (key: ChanKey, enabled: boolean) => void;
+  onStrategyChange: (id: string, enabled: boolean) => void;
+  onStrategyParams: (id: string) => void;
   onResetView: () => void;
 }
 
 export function ChartToolbar({
   config,
   disabled,
+  strategies,
   onIndicatorChange,
   onChanChange,
+  onStrategyChange,
+  onStrategyParams,
   onResetView,
 }: ChartToolbarProps) {
   return (
@@ -67,6 +73,27 @@ export function ChartToolbar({
             {label}
           </Checkbox>
         ))}
+        <Divider type="vertical" />
+        <span className="toolbar-group-label">策略</span>
+        {strategies.map((strategy) => {
+          const enabled = config.strategies[strategy.id]?.enabled ?? false;
+          return (
+            <Space key={strategy.id} size={2}>
+              <Checkbox
+                checked={enabled}
+                disabled={disabled}
+                onChange={(event) => onStrategyChange(strategy.id, event.target.checked)}
+              >
+                {strategy.name}
+              </Checkbox>
+              {enabled ? (
+                <Button size="small" type="text" disabled={disabled} onClick={() => onStrategyParams(strategy.id)}>
+                  参数
+                </Button>
+              ) : null}
+            </Space>
+          );
+        })}
         <Divider type="vertical" />
         <Tooltip title="恢复初始视窗">
           <Button size="small" disabled={disabled} onClick={onResetView}>

@@ -4,7 +4,7 @@ import { AutoComplete, Spin } from "antd";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { searchSymbols } from "../api/client.ts";
 import type { SymbolEntry } from "../types.ts";
-import { assetName } from "../utils/format.ts";
+import { assetName, symbolDisplay } from "../utils/format.ts";
 
 const DEBOUNCE_MS = 180;
 
@@ -15,6 +15,8 @@ interface Option {
 
 export interface SymbolSearchProps {
   value: string;
+  /** 选中后的回显文本（如「贵州茅台(600519.SH)」）；只影响输入框显示，不影响提交值。 */
+  displayValue?: string | null;
   /** 输入框文本变化（含自由输入，未选中列表项时也生效）。 */
   onChange: (value: string) => void;
   /** 选中搜索命中项。 */
@@ -22,15 +24,17 @@ export interface SymbolSearchProps {
   disabled?: boolean;
 }
 
-export function SymbolSearch({ value, onChange, onPick, disabled }: SymbolSearchProps) {
+export function SymbolSearch({ value, displayValue, onChange, onPick, disabled }: SymbolSearchProps) {
   const [options, setOptions] = useState<Option[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const hits = useRef(new Map<string, SymbolEntry>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const controller = useRef<AbortController | null>(null);
-  // 选中后 antd 可能再回调一次 onSearch（文本变成代码），跳过这次以免重开下拉
-  const suppress = useRef<string | null>(null);
+  // 选中后 antd 可能再回调 onChange / onSearch（文本变成代码或回显文本）。
+  // 这些回声不能当成用户输入，否则回显文本会被写进提交值，或下拉被重新打开。
+  const echo = useRef(new Set<string>());
+  const isEcho = (text: string) => echo.current.has(text);
 
   useEffect(
     () => () => {
@@ -50,11 +54,8 @@ export function SymbolSearch({ value, onChange, onPick, disabled }: SymbolSearch
   };
 
   const handleSearch = (text: string) => {
-    if (suppress.current !== null) {
-      const selected = suppress.current;
-      suppress.current = null;
-      if (text === selected) return;
-    }
+    if (isEcho(text)) return;
+    echo.current.clear();
     if (timer.current) clearTimeout(timer.current);
 
     const query = text.trim();
@@ -87,16 +88,17 @@ export function SymbolSearch({ value, onChange, onPick, disabled }: SymbolSearch
 
   return (
     <AutoComplete
-      value={value}
+      value={displayValue ?? value}
       options={options}
       onChange={(text: string) => {
-        suppress.current = null;
+        if (isEcho(text)) return;
+        echo.current.clear();
         onChange(text);
       }}
       onSelect={(symbol: string) => {
         const hit = hits.current.get(symbol);
         if (!hit) return;
-        suppress.current = symbol;
+        echo.current = new Set([symbol, symbolDisplay(hit.name, symbol)]);
         onPick(hit);
       }}
       onSearch={handleSearch}

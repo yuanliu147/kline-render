@@ -20,6 +20,7 @@ export const DEFAULT_CONFIG: ChartConfig = {
     KDJ: { n: 9, m1: 3, m2: 3 },
     RSI: { n: 14 },
   },
+  strategies: {},
 };
 
 function clone(value: ChartConfig): ChartConfig {
@@ -34,6 +35,8 @@ function load(): ChartConfig {
       indicators: { ...DEFAULT_CONFIG.indicators, ...saved.indicators },
       chan: { ...DEFAULT_CONFIG.chan, ...saved.chan },
       params: { ...DEFAULT_CONFIG.params, ...saved.params },
+      // 旧存档没有 strategies 键；策略清单来自服务端，缺失即全部关闭
+      strategies: { ...DEFAULT_CONFIG.strategies, ...saved.strategies },
     };
   } catch {
     return clone(DEFAULT_CONFIG);

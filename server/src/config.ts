@@ -1,5 +1,6 @@
 /** 环境变量与默认值。 */
 
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -36,11 +37,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repoRoot: REPO_ROOT,
     host: env.KLINE_HOST ?? "127.0.0.1",
     port: readInt(env.KLINE_PORT, 8000),
-    // 与 Python 侧同名，保持连续性
+    // 默认按当前用户家目录解析，不写死某台机器的用户名
     duckdbPath:
       env.KLINE_DUCKDB_PATH ??
-      "/Users/admin/Library/Application Support/hithink-finance/data/market.duckdb",
-    namesDbPath: env.KLINE_NAMES_DB_PATH ?? "/Users/admin/WorkSpace/baostock_data/data/baostock.db",
+      path.join(homedir(), "Library", "Application Support", "hithink-finance", "data", "market.duckdb"),
+    namesDbPath:
+      env.KLINE_NAMES_DB_PATH ?? path.join(homedir(), "WorkSpace", "baostock_data", "data", "baostock.db"),
     python: env.KLINE_PYTHON ?? path.join(REPO_ROOT, ".venv", "bin", "python"),
     // 必须显式传给侧车：providers 内部基于 __file__ 的相对路径会解析成 sidecar/.cache
     cacheDir: env.KLINE_CACHE_DIR ?? path.join(REPO_ROOT, ".cache", "baostock"),

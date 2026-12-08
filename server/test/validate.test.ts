@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { RequestValidationError } from "../src/lib/errors.ts";
-import { parseJsonBody, validateDataRequest, validateReplayRequest } from "../src/lib/validate.ts";
+import { parseJsonBody, validateDataRequest, validateReplayRequest, validateStrategyReplayRequest } from "../src/lib/validate.ts";
 
 const BASE = {
   source: "duckdb",
@@ -170,6 +170,50 @@ describe("validateReplayRequest", () => {
     const request = validateReplayRequest({ dataset_id: "x", cursor: 7 });
     assert.equal(request.min_bi_len, 6);
     assert.equal(request.cursor, 7);
+  });
+});
+
+describe("validateStrategyReplayRequest", () => {
+  it("缺字段与 cursor 越界", () => {
+    assert.deepEqual(detailsOf(() => validateStrategyReplayRequest({ dataset_id: "x", cursor: 0 })), [
+      { loc: ["body", "cursor"], msg: "Input should be greater than or equal to 1" },
+      { loc: ["body", "strategy"], msg: "Field required" },
+    ]);
+    assert.deepEqual(detailsOf(() => validateStrategyReplayRequest({ cursor: 1, strategy: "ma_cross" })), [
+      { loc: ["body", "dataset_id"], msg: "Field required" },
+    ]);
+  });
+
+  it("params 缺省为空对象", () => {
+    const request = validateStrategyReplayRequest({ dataset_id: "x", cursor: 3, strategy: "ma_cross" });
+    assert.deepEqual(request, { dataset_id: "x", cursor: 3, strategy: "ma_cross", params: {} });
+  });
+
+  it("params 必须是有限数值", () => {
+    assert.deepEqual(
+      detailsOf(() =>
+        validateStrategyReplayRequest({
+          dataset_id: "x",
+          cursor: 1,
+          strategy: "ma_cross",
+          params: { fast: "5", slow: Number.NaN, ok: 20 },
+        }),
+      ),
+      [
+        { loc: ["body", "params", "fast"], msg: "Input should be a valid number" },
+        { loc: ["body", "params", "slow"], msg: "Input should be a valid number" },
+      ],
+    );
+    assert.deepEqual(
+      detailsOf(() => validateStrategyReplayRequest({ dataset_id: "x", cursor: 1, strategy: "ma_cross", params: [5] })),
+      [{ loc: ["body", "params"], msg: "Input should be a valid dictionary or object to extract fields from" }],
+    );
+  });
+
+  it("非对象 body", () => {
+    assert.deepEqual(detailsOf(() => validateStrategyReplayRequest("x")), [
+      { loc: ["body"], msg: "Input should be a valid dictionary or object to extract fields from" },
+    ]);
   });
 });
 
